@@ -11,6 +11,8 @@
     "test:spike:e2e": "pnpm --filter @cadrat/spike test:e2e",
     "dev:site": "pnpm --filter @cadrat/site dev",
     "build:site": "pnpm --filter @cadrat/site build",
+    "deploy:site": "pnpm --filter @cadrat/site deploy",
+    "deploy:site:dry-run": "pnpm --filter @cadrat/site deploy:dry-run",
     "test:site:e2e": "pnpm --filter @cadrat/site test:e2e",
     "test:unit": "pnpm --filter @cadrat/core test && pnpm --filter @cadrat/crdt-loro test && pnpm --filter @cadrat/ai test && pnpm --filter @cadrat/state test && pnpm --filter @cadrat/io-markdown test && pnpm --filter @cadrat/spike test:unit",
     "test:e2e": "pnpm test:spike:e2e && pnpm test:site:e2e",

@@ -4,6 +4,7 @@ docs/
 # Dependencies & package manager caches
 node_modules/
 .pnpm-store/
+.wrangler/
 
 # Build outputs
 dist/

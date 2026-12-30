@@ -4,5 +4,6 @@ packages:
 allowBuilds:
   "@swc/core": true
   esbuild: true
+  workerd: true
 minimumReleaseAgeExclude:
   - loro-crdt@1.21.4

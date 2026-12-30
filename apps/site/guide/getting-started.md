@@ -42,6 +42,18 @@ pnpm dev:spike
 pnpm dev:site
 ```
 
+## Deploy to Cloudflare Workers
+
+This site deploys as a pure static **Cloudflare Worker with Static Assets** via `apps/site/wrangler.jsonc` (`compatibility_date: "2026-12-31"`, observability logs and traces enabled).
+
+- **Workers Builds (GitHub auto-deploy)**: set Root directory to `apps/site`, Build command to `pnpm build`, and Deploy command to `pnpm exec wrangler deploy` (or from repo root: Build `pnpm build:site`, Deploy `pnpm --filter @cadrat/site exec wrangler deploy`).
+- **Local CLI**:
+
+```bash
+pnpm deploy:site:dry-run
+pnpm deploy:site
+```
+
 ## Site Architecture Note
 
 This documentation and interactive demo site is built with **VitePress** as a pure static site. If Cadrat later introduces server-side API features (such as hosted AI proxy endpoints, auth, or collaborative room directories), the site can migrate cleanly to **TanStack Start + React**.

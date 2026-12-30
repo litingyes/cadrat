@@ -50,6 +50,20 @@ pnpm build:site
 pnpm typecheck
 ```
 
+## Deploy to Cloudflare Workers
+
+Only `apps/site` needs to be deployed (using **Cloudflare Workers Static Assets** via `apps/site/wrangler.jsonc`; `apps/spike` is a local/CI probe harness).
+
+- **Cloudflare Workers Builds (GitHub auto-deploy)**:
+  - Option 1 — Root directory: `apps/site`, Build command: `pnpm build`, Deploy command: `pnpm exec wrangler deploy`
+  - Option 2 — Root directory: `/` (repo root), Build command: `pnpm build:site`, Deploy command: `pnpm --filter @cadrat/site exec wrangler deploy`
+- **Local CLI**:
+
+```bash
+pnpm deploy:site:dry-run
+pnpm deploy:site
+```
+
 ## License
 
 MIT © Liting
