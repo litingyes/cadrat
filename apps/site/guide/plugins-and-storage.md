@@ -33,7 +33,8 @@ Key helpers:
 - `exportDualTrack(store, { docId, shadowState })`
 - `importDualTrack(store, bundle)` — restores lossless CRDT + shadow state when `sidecar` is present, or cold-imports plain external Markdown otherwise.
 - `detectExternalMarkdownDrift(store, externalMarkdown)` — detects edits made outside Cadrat.
-- `MemoryPersistenceAdapter`, `IndexedDbPersistenceAdapter`, and `attachAutoSave(...)` for debounced offline persistence.
+- `reconcileExternalMarkdown(store, externalMarkdown)` — surgically aligns common prefix/suffix blocks to preserve untouched `BlockId`s, updates middle blocks in place, and commits the entire import as 1 atomic Undo step.
+- `MemoryPersistenceAdapter`, `IndexedDbPersistenceAdapter`, `OpfsPersistenceAdapter` (with `createBrowserPersistenceAdapter()` auto-fallback), `MultiDocStorageManager` (shared shadow state across chapters), and `attachAutoSave(...)`.
 
 ## Virtual Windowing & Progressive `EditContext` (`@cadrat/dom`)
 

@@ -55,3 +55,14 @@ In `apps/workbench`, clicking a diagnostic's **一键修复** button turns `d.qu
   - `fiction/anti-slop` (with `quickFix`)
 - **Forward extraction (`Doc → State`)**: Emits reviewable `StateDiffProposal` cards covering injury recovery, item ownership transfers, learned secrets, and resolved foreshadowings.
 - **Large-document responsiveness**: For documents over 200 blocks attached to an async `WorkerTransport`, `ShadowStateBus` debounces analysis (60 ms) and skips redundant `setDiagnostics` broadcasts when the diagnostic set has not changed.
+
+## BYOK Streaming Providers (Stage 6)
+
+`@cadrat/ai` ships runtime-agnostic streaming LLM provider adapters with SSE decoding (`parseSseLines`) safe across arbitrary UTF-8 chunk boundaries:
+
+- `createOpenAICompatibleProvider({ baseUrl, apiKey, model, fetch? })`
+- `createAnthropicProvider({ baseUrl?, apiKey, model, fetch? })`
+- `createLocalDemoProvider({ chunkDelayMs? })` (zero-key deterministic offline generator)
+- `streamProposalFromProvider(store, proposals, provider, options)`: Pins proposals with CRDT anchors, handles mid-stream non-overlapping rebase and overlapping `conflict` states, and guarantees zero CRDT/Undo residue on `AbortController.abort()`.
+
+In `apps/workbench`, BYOK credentials stay strictly in React memory and are never written to IndexedDB, CRDT history, or `.cadrat/` sidecars.

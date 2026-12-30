@@ -31,8 +31,9 @@ cadrat/
 │   └── workbench/  # Stage 3 long-form fiction reference workbench (React 19 + Web Worker + IndexedDB, Cloudflare Workers Static Assets)
 └── packages/
     ├── core/        # Runtime-agnostic kernel, CadratStore protocol, plugins, grapheme & Anchored MD
-    ├── crdt-loro/   # Loro CRDT adapter & EphemeralStore presence
-    ├── ai/          # Isolated Proposal store, context extraction & Agent tool execution
+    ├── crdt-loro/   # Loro CRDT adapter, Frontier time-travel & EphemeralStore presence
+    ├── sync/        # BroadcastChannel, WebSocket & MemorySyncHub multiplayer sync
+    ├── ai/          # Isolated Proposal store, BYOK streaming providers, context & Agent tools
     ├── state/       # ShadowStateBus, Worker protocol & FictionBible continuity projector
     ├── io-markdown/ # Sanitized clipboard HTML tokenizer, GFM Markdown I/O & atomic paste
     ├── storage/     # Dual-track .md + .cadrat/ sidecar & IndexedDB persistence

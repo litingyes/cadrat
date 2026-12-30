@@ -24,6 +24,7 @@ export default defineConfig({
         text: 'Core Guides',
         items: [
           { text: 'AI Proposals & Shadow State', link: '/guide/ai-and-shadow-state' },
+          { text: 'Sync & Frontier Time-Travel', link: '/guide/sync-and-time-travel' },
           { text: 'Plugins, Storage & Virtualization', link: '/guide/plugins-and-storage' },
           { text: 'Packages & Benchmarks (v1.0)', link: '/guide/packages-and-benchmarks' },
         ],

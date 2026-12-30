@@ -2,16 +2,17 @@
 
 ## Package Matrix
 
-All nine workspace packages are versioned at `1.0.0`, emit ESM JavaScript + TypeScript declarations (`dist/index.js`, `dist/index.d.ts`) on `build:packages`, and are verified via `pnpm pack` with both a real Node ESM runtime smoke test and a strict `NodeNext` TypeScript consumer check.
+All ten workspace packages are versioned at `1.0.0`, emit ESM JavaScript + TypeScript declarations (`dist/index.js`, `dist/index.d.ts`) on `build:packages`, and are verified via `pnpm pack` with both a real Node ESM runtime smoke test and a strict `NodeNext` TypeScript consumer check.
 
 | Package | Runtime Role | Boundary |
 | :--- | :--- | :--- |
 | `@cadrat/core` | Kernel protocol, plugins, grapheme navigation, Anchored Markdown | Zero runtime deps, zero DOM |
-| `@cadrat/crdt-loro` | `LoroCadratStore` (with incremental block cache) & `LoroPresenceStore` | Zero DOM / UI framework |
+| `@cadrat/crdt-loro` | `LoroCadratStore` (with incremental block cache & Frontier time-travel) & `LoroPresenceStore` | Zero DOM / UI framework |
+| `@cadrat/sync` | `CadratSyncSession`, `BroadcastChannel`, `WebSocket` (offline queue + backoff) & `MemorySyncHub` | Zero DOM / UI / `btoa` / `Buffer` |
 | `@cadrat/ai` | `CadratProposalStore`, context extraction & 4 Agent tools | Zero DOM / Loro / UI |
 | `@cadrat/state` | `ShadowStateBus`, Worker protocol & fiction continuity projector | Zero DOM / Loro / UI |
 | `@cadrat/io-markdown` | Pure-TS sanitized HTML parser, GFM Markdown I/O & atomic paste | Zero DOM / `DOMParser` / UI |
-| `@cadrat/storage` | Dual-track `.md` + `.cadrat/` sidecar & IndexedDB auto-save | Zero Loro / UI / `btoa` / `Buffer` |
+| `@cadrat/storage` | Dual-track `.md` + `.cadrat/` sidecar, OPFS/IndexedDB, `reconcileExternalMarkdown` & `MultiDocStorageManager` | Zero Loro / UI / `btoa` / `Buffer` |
 | `@cadrat/dom` | `plaintext-only` view, `CSS.highlights`, virtual window, `EditContext` | Zero React / Vue |
 | `@cadrat/wc` | Light DOM `<cadrat-editor>` custom element (`connectedMoveCallback`) | Zero React / Vue |
 | `@cadrat/react` | `useCadratEditor` (lazy `anchoredMarkdown`) & `CadratEditorView` | Peer: `react >= 18` |

@@ -2,10 +2,14 @@ import { LoroCadratStore } from '@cadrat/crdt-loro';
 import { describe, expect, it } from 'vitest';
 import {
   MemoryPersistenceAdapter,
+  MultiDocStorageManager,
+  OpfsPersistenceAdapter,
   attachAutoSave,
   detectExternalMarkdownDrift,
   exportDualTrack,
   importDualTrack,
+  reconcileExternalMarkdown,
+  type OpfsDirectoryHandleLike,
 } from '../src/index';
 
 describe('@cadrat/storage', () => {
@@ -85,5 +89,110 @@ describe('@cadrat/storage', () => {
     expect(reloaded.getText(b0)).toBe(peerB.getText(b0));
     expect(reloaded.getText(b0)).toContain('【远端】');
     expect(reloaded.getText(b0)).toContain('-50');
+  });
+
+  it('reconciles external Markdown surgically while preserving untouched Block IDs and supporting 1-step Undo', () => {
+    const store = new LoroCadratStore({ peerId: 30n });
+    const h = store.createBlock('第三十七章 残碑', { type: 'heading', attrs: { level: 2 } });
+    const p1 = store.createBlock('第一段保持不变。');
+    const p2 = store.createBlock('第二段将被外部改写。');
+    const p3 = store.createBlock('第三段同样不变。');
+
+    const external = [
+      '## 第三十七章 残碑',
+      '',
+      '第一段保持不变。',
+      '',
+      '第二段已被外部工具修订！',
+      '',
+      '外部新增的过渡段落。',
+      '',
+      '第三段同样不变。',
+    ].join('\n');
+
+    const report = reconcileExternalMarkdown(store, external);
+    expect(report.unchanged).toBe(3);
+    expect(report.updated).toBe(1);
+    expect(report.inserted).toBe(1);
+    expect(report.deleted).toBe(0);
+    expect(report.preservedBlockIds).toEqual(expect.arrayContaining([h, p1, p2, p3]));
+
+    const blocks = store.getBlocks();
+    expect(blocks).toHaveLength(5);
+    expect(blocks[0]?.id).toBe(h);
+    expect(blocks[1]?.id).toBe(p1);
+    expect(blocks[2]?.id).toBe(p2);
+    expect(blocks[2]?.text).toBe('第二段已被外部工具修订！');
+    expect(blocks[3]?.text).toBe('外部新增的过渡段落。');
+    expect(blocks[4]?.id).toBe(p3);
+
+    // 1-step Undo reverts entire reconciliation atomically
+    expect(store.undo()).toBe(true);
+    expect(store.getBlocks().map((b) => b.id)).toEqual([h, p1, p2, p3]);
+    expect(store.getText(p2)).toBe('第二段将被外部改写。');
+  });
+
+  it('persists Dual-Track files through OpfsPersistenceAdapter and shares shadow state across chapters', async () => {
+    const files = new Map<string, string>();
+    const mockDir: OpfsDirectoryHandleLike = {
+      async getDirectoryHandle() {
+        return mockDir;
+      },
+      async getFileHandle(name) {
+        return {
+          async getFile() {
+            const val = files.get(name);
+            if (val === undefined) throw new Error('ENOENT');
+            return { async text() { return val; } };
+          },
+          async createWritable() {
+            let buf = '';
+            return {
+              async write(data: string) { buf += data; },
+              async close() { files.set(name, buf); },
+            };
+          },
+        };
+      },
+      async removeEntry(name) {
+        files.delete(name);
+      },
+      async *entries() {
+        for (const key of files.keys()) {
+          yield [key, { kind: 'file' as const }];
+        }
+      },
+    };
+
+    const opfs = new OpfsPersistenceAdapter<{ jadeOwner: string }>({
+      getRoot: async () => mockDir,
+    });
+    const manager = new MultiDocStorageManager(opfs, {
+      sharedShadowState: { jadeOwner: '林渊' },
+    });
+    manager.registerChapter({ id: 'ch37', title: '第三十七章', order: 1 });
+    manager.registerChapter({ id: 'ch38', title: '第三十八章', order: 2 });
+
+    const s37 = new LoroCadratStore({ peerId: 40n });
+    await manager.loadChapter('ch37', s37, () => {
+      s37.createBlock('林渊将青玉佩交给了苏晚照。');
+    });
+    manager.setSharedShadowState({ jadeOwner: '苏晚照' });
+    await manager.saveChapter('ch37', s37);
+
+    const list = await opfs.list();
+    expect(list).toEqual(['ch37']);
+    expect(files.has('ch37.md')).toBe(true);
+    expect(files.has('ch37.cadrat.json')).toBe(true);
+
+    const s38 = new LoroCadratStore({ peerId: 41n });
+    const loaded38 = await manager.loadChapter('ch38', s38, () => {
+      s38.createBlock('林渊掏出青玉佩查看。');
+    });
+    expect(loaded38.sharedShadowState?.jadeOwner).toBe('苏晚照');
+    expect(manager.getManifest().chapters).toHaveLength(2);
+
+    await opfs.remove('ch37');
+    expect(await opfs.list()).toEqual(['ch38']);
   });
 });

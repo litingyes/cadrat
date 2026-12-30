@@ -2,6 +2,24 @@
 
 All notable changes to **Cadrat** are documented in this file.
 
+## v1.1.0 — 2026-12-31
+
+### Stage 7 — Multi-Chapter Workspace, OPFS Storage & External Markdown Reconciliation
+- Added `reconcileExternalMarkdown()` in `@cadrat/storage` with common prefix/suffix alignment (preserving untouched `BlockId`s and CRDT history), in-place middle updates, and 1-step atomic Undo.
+- Added `OpfsPersistenceAdapter`, `supportsOpfs()`, `createBrowserPersistenceAdapter()` (OPFS with IndexedDB fallback), and `MultiDocStorageManager` sharing a canonical domain shadow state across chapters.
+- Added Chapter 37 ↔ Chapter 38 workspace switching and external `.md` drift reconciliation UI in `apps/workbench`, verified via 3-engine `workspace-and-reconcile.spec.ts`.
+- Added public guide `apps/site/guide/sync-and-time-travel.md` and updated docs across Stages 5–7.
+
+### Stage 6 — BYOK Streaming AI Providers & Slash/Selection Command Bar
+- Added `parseSseLines()`, `createOpenAICompatibleProvider()`, `createAnthropicProvider()`, `createLocalDemoProvider()`, and `streamProposalFromProvider()` in `@cadrat/ai` (plus `updateBlockPatchBlocks()` on `CadratProposalStore`).
+- Verified split multi-byte UTF-8 SSE frame parsing, HTTP error surfacing, mid-stream rebase/conflict detection, and zero-pollution `AbortController` cancellation.
+- Added floating Slash Menu (`/`), Selection Action Bar (`AI 润色` / `AI 精简` / `B` / `I` / `</>`), **停止生成** abort control, and in-memory-only BYOK drawer in `apps/workbench`, verified via 3-engine `ai-commands.spec.ts`.
+
+### Stage 5 — Real-Time Multiplayer Sync & Frontier Time-Travel
+- Added `CheckpointRecord`, `BlockDiffEntry`, and optional Frontier time-travel hooks on `CadratStore` (`getBlocksAtFrontier`, `diffFromFrontier`, `restoreFrontier`, `subscribeLocalUpdates`), implemented in `LoroCadratStore` via `forkAt()` and `revertTo() + commit()`.
+- Added `@cadrat/sync` (10th workspace package, zero DOM/UI/btoa/Buffer) with `MemorySyncHub`, `BroadcastChannelSyncTransport`, `WebSocketSyncTransport` (offline queue + exponential backoff), and `CadratSyncSession` (hello/snapshot catch-up + bidirectional reconnect anti-entropy).
+- Wired multi-tab `BroadcastChannel` sync, presence highlighting, and Frontier checkpoint diff/restore UI into `apps/workbench`, verified via 3-engine `sync-and-history.spec.ts`.
+
 ## v1.0.0 — 2026-12-31
 
 ### Stage 4 — Release Hardening, SLA Gate & Publishable Packages

@@ -37,6 +37,36 @@ export function seedDefaultChapter(store: CadratStore): void {
   store.commit('seed-workbench');
 }
 
+export function seedChapter38(store: CadratStore): void {
+  store.createBlock('第三十八章 城南暗桩', {
+    type: 'heading',
+    attrs: { level: 1 },
+    commit: false,
+  });
+  store.createBlock('第二幕 密室对质', {
+    type: 'heading',
+    attrs: { level: 2 },
+    commit: false,
+  });
+
+  const p1 = '城南酒肆熄了最后一盏灯，林渊掏出青玉佩，准备换取北境密档。';
+  const b1 = store.createBlock(p1, { commit: false });
+  store.setMark(b1, p1.indexOf('林渊'), p1.indexOf('林渊') + 2, 'entity', 'char:linyuan', false);
+  store.setMark(b1, p1.indexOf('青玉佩'), p1.indexOf('青玉佩') + 3, 'entity', 'prop:jade', false);
+
+  store.createBlock('苏晚照推开后窗，冷风卷入半截熄灭的线香。', {
+    type: 'paragraph',
+    commit: false,
+  });
+
+  store.createBlock('若林渊此刻跃起挥剑，仍会牵动未愈的左肩暗伤。', {
+    type: 'paragraph',
+    commit: false,
+  });
+
+  store.commit('seed-ch38');
+}
+
 const NOVEL_SENTENCES = [
   '夜色沉得像砚池底的宿墨，灯笼在湿润的屋檐下晃出昏黄光晕。',
   '林渊将呼吸放得极轻，指腹摩挲着腰间冰凉的玉佩边缘，听着檐水一滴一滴砸入青石凹槽。',

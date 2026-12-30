@@ -34,14 +34,21 @@ import {
 import {
   IndexedDbPersistenceAdapter,
   attachAutoSave,
+  detectExternalMarkdownDrift,
   exportDualTrack,
   importDualTrack,
+  reconcileExternalMarkdown,
   type AutoSaveController,
+  type ReconcileReport,
 } from '@cadrat/storage';
 import { BroadcastChannelSyncTransport, CadratSyncSession } from '@cadrat/sync';
-import { generateLongNovelBlocks, seedDefaultChapter } from './sample-chapter';
+import { generateLongNovelBlocks, seedChapter38, seedDefaultChapter } from './sample-chapter';
 
 const DOC_ID = 'cadrat-workbench-ch37';
+const CHAPTER_KEYS: Record<'ch37' | 'ch38', string> = {
+  ch37: DOC_ID,
+  ch38: 'cadrat-workbench-ch38',
+};
 
 function getRoomId(): string {
   const param = new URLSearchParams(window.location.search).get('room');
@@ -93,6 +100,11 @@ export function App() {
   const [aiError, setAiError] = useState<string | null>(null);
   const [showByok, setShowByok] = useState(false);
   const [byok, setByok] = useState({ enabled: false, baseUrl: '', model: '', apiKey: '' });
+  const [activeChapter, setActiveChapter] = useState<'ch37' | 'ch38'>('ch37');
+  const [reconcileMd, setReconcileMd] = useState('');
+  const [reconcileReport, setReconcileReport] = useState<ReconcileReport | null>(null);
+  const activeChapterRef = useRef<'ch37' | 'ch38'>('ch37');
+  activeChapterRef.current = activeChapter;
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const proposalHostRef = useRef<HTMLDivElement | null>(null);
@@ -314,6 +326,54 @@ export function App() {
 
       setReady(true);
 
+      const switchChapter = async (nextId: 'ch37' | 'ch38') => {
+        if (nextId === activeChapterRef.current) return;
+        const curKey = CHAPTER_KEYS[activeChapterRef.current];
+        const nextKey = CHAPTER_KEYS[nextId];
+        const sharedBible = bus.getSnapshot().state;
+        const curBundle = exportDualTrack(runtime.store, {
+          docId: curKey,
+          shadowState: sharedBible,
+        });
+        await adapter.save(curKey, curBundle).catch(() => undefined);
+
+        const nextSaved = await adapter.load(nextKey).catch(() => null);
+        for (const b of runtime.store.getBlocks()) {
+          runtime.store.deleteBlock(b.id, false, 'switch-chapter');
+        }
+        if (nextSaved) {
+          const temp = new LoroCadratStore({ peerId: 999999n });
+          importDualTrack(temp, nextSaved);
+          for (const b of temp.getBlocks()) {
+            const newId = runtime.store.createBlock(b.text, {
+              type: b.type,
+              attrs: b.attrs,
+              commit: false,
+              origin: 'switch-chapter',
+            });
+            let pos = 0;
+            for (const run of b.runs) {
+              if (run.marks?.bold) runtime.store.setMark(newId, pos, pos + run.text.length, 'bold', true, false);
+              if (run.marks?.italic) runtime.store.setMark(newId, pos, pos + run.text.length, 'italic', true, false);
+              if (run.marks?.code) runtime.store.setMark(newId, pos, pos + run.text.length, 'code', true, false);
+              if (run.marks?.link) runtime.store.setMark(newId, pos, pos + run.text.length, 'link', run.marks.link, false);
+              if (run.marks?.entity) runtime.store.setMark(newId, pos, pos + run.text.length, 'entity', run.marks.entity, false);
+              pos += run.text.length;
+            }
+          }
+          runtime.store.commit('switch-chapter');
+        } else if (nextId === 'ch38') {
+          seedChapter38(runtime.store);
+        } else {
+          seedDefaultChapter(runtime.store);
+          runtime.store.commit('switch-chapter');
+        }
+        activeChapterRef.current = nextId;
+        setActiveChapter(nextId);
+        setReconcileReport(null);
+        bus.analyze(runtime.store.getBlocks());
+      };
+
       (window as unknown as Record<string, unknown>).__cadratWorkbench = {
         editor: runtime.editor,
         store: runtime.store,
@@ -329,8 +389,13 @@ export function App() {
         triggerSlash: runSlashCommand,
         startAiStream: runAiStream,
         abortAi: () => abortRef.current?.abort(),
+        switchChapter,
         resetDemo: async () => {
           await adapter.remove(DOC_ID);
+          await adapter.remove(CHAPTER_KEYS.ch38);
+          activeChapterRef.current = 'ch37';
+          setActiveChapter('ch37');
+          setReconcileReport(null);
           for (const b of runtime.store.getBlocks()) {
             runtime.store.deleteBlock(b.id, false);
           }
@@ -501,6 +566,34 @@ export function App() {
       <div className="wb-main">
         <aside className="wb-rail">
           <div className="wb-section">
+            <h3 className="wb-section-title">章节切换（共享设定图谱）</h3>
+            <div className="wb-chapter-tabs">
+              <button
+                type="button"
+                className={`wb-btn${activeChapter === 'ch37' ? ' active' : ''}`}
+                data-chapter-id="ch37"
+                onClick={() => {
+                  const api = (window as unknown as { __cadratWorkbench?: { switchChapter: (id: 'ch37' | 'ch38') => Promise<void> } }).__cadratWorkbench;
+                  void api?.switchChapter('ch37');
+                }}
+              >
+                第 37 章
+              </button>
+              <button
+                type="button"
+                className={`wb-btn${activeChapter === 'ch38' ? ' active' : ''}`}
+                data-chapter-id="ch38"
+                onClick={() => {
+                  const api = (window as unknown as { __cadratWorkbench?: { switchChapter: (id: 'ch37' | 'ch38') => Promise<void> } }).__cadratWorkbench;
+                  void api?.switchChapter('ch38');
+                }}
+              >
+                第 38 章
+              </button>
+            </div>
+          </div>
+
+          <div className="wb-section">
             <h3 className="wb-section-title">目录大纲 ({snap.blocks.length} 块)</h3>
             {outlineBlocks.map((h) => (
               <button
@@ -563,6 +656,58 @@ export function App() {
                 </div>
               );
             })}
+          </div>
+
+          <div className="wb-section">
+            <h3 className="wb-section-title">外部 .md 对账导入</h3>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="load-current-md"
+                onClick={() => {
+                  const bundle = exportDualTrack(runtime.store, { docId: CHAPTER_KEYS[activeChapter] });
+                  setReconcileMd(bundle.markdown);
+                  setReconcileReport(null);
+                }}
+              >
+                读取当前 .md
+              </button>
+              <button
+                type="button"
+                className="wb-btn primary"
+                data-testid="reconcile-import"
+                disabled={!reconcileMd.trim()}
+                onClick={() => {
+                  const rep = reconcileExternalMarkdown(runtime.store, reconcileMd);
+                  setReconcileReport(rep);
+                }}
+              >
+                无损对账导入
+              </button>
+            </div>
+            <textarea
+              className="wb-textarea"
+              data-testid="reconcile-md-input"
+              placeholder="在此粘贴或编辑外部 Markdown..."
+              value={reconcileMd}
+              onChange={(e) => setReconcileMd(e.target.value)}
+            />
+            {reconcileMd.trim() && (
+              <div className="wb-status-line" data-testid="drift-status" style={{ marginTop: 4 }}>
+                {(() => {
+                  const d = detectExternalMarkdownDrift(runtime.store, reconcileMd);
+                  return d.drifted ? `检测到外部变更（${d.changedLines} 行差异）` : '与当前文档一致';
+                })()}
+              </div>
+            )}
+            {reconcileReport && (
+              <div className="wb-card-meta" data-testid="reconcile-report" style={{ marginTop: 4 }}>
+                未变 {reconcileReport.unchanged} / 更新 {reconcileReport.updated} / 新增{' '}
+                {reconcileReport.inserted} / 删除 {reconcileReport.deleted}（保留 ID{' '}
+                {reconcileReport.preservedBlockIds.length}）
+              </div>
+            )}
           </div>
 
           {showExport && exportData && (
