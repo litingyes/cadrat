@@ -20,6 +20,7 @@
     "@cadrat/react": "workspace:*",
     "@cadrat/state": "workspace:*",
     "@cadrat/storage": "workspace:*",
+    "@cadrat/sync": "workspace:*",
     "loro-crdt": "^1.21.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

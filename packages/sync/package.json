@@ -1,0 +1,40 @@
+{
+  "name": "@cadrat/sync",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/litingyes/cadrat.git",
+    "directory": "packages/sync"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@cadrat/core": "workspace:*",
+    "@cadrat/crdt-loro": "workspace:*"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-packages.mjs sync",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

@@ -166,6 +166,21 @@ for (const file of walkTsFiles('packages/storage/src')) {
   ]);
 }
 
+// 9. @cadrat/sync: zero DOM, zero React/Vue, zero btoa/Buffer
+const syncPkg = readJson('packages/sync/package.json');
+for (const dep of Object.keys(syncPkg.dependencies ?? {})) {
+  if (/^(react|react-dom|vue)/.test(dep)) {
+    fail(`packages/sync/package.json: forbidden UI dependency "${dep}"`);
+  }
+}
+checkNoDomLib('packages/sync/tsconfig.json');
+for (const file of walkTsFiles('packages/sync/src')) {
+  stripCommentsAndCheck(file, [
+    { label: 'framework import', regex: /from\s+['"](react|react-dom|vue)(\/[^'"]*)?['"]/ },
+    { label: 'DOM global or btoa/Buffer', regex: /\b(window|document)\.|(?<![A-Za-z0-9_])(HTMLElement|NodeFilter|TreeWalker|StaticRange|Buffer)(?![A-Za-z0-9_])|CSS\.highlights|\bbtoa\b|\batob\b/ },
+  ]);
+}
+
 if (errors.length > 0) {
   console.error('Purity check FAILED:\n' + errors.map((e) => `  - ${e}`).join('\n'));
   process.exit(1);

@@ -6,6 +6,7 @@ const ROOT = process.cwd();
 const BUILD_ORDER = [
   'core',
   'crdt-loro',
+  'sync',
   'ai',
   'state',
   'io-markdown',

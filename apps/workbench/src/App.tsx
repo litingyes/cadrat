@@ -5,10 +5,11 @@ import {
   calloutPlugin,
   sceneBeatPlugin,
   type BlockNode,
+  type CheckpointRecord,
   type Diagnostic,
 } from '@cadrat/core';
-import { LoroCadratStore } from '@cadrat/crdt-loro';
-import type { CadratDomView, CustomBlockRenderer } from '@cadrat/dom';
+import { LoroCadratStore, LoroPresenceStore } from '@cadrat/crdt-loro';
+import type { CadratDomView, CustomBlockRenderer, RemoteCursorRange } from '@cadrat/dom';
 import { CadratEditorView, useCadratEditor } from '@cadrat/react';
 import {
   ShadowStateBus,
@@ -25,9 +26,15 @@ import {
   importDualTrack,
   type AutoSaveController,
 } from '@cadrat/storage';
+import { BroadcastChannelSyncTransport, CadratSyncSession } from '@cadrat/sync';
 import { generateLongNovelBlocks, seedDefaultChapter } from './sample-chapter';
 
 const DOC_ID = 'cadrat-workbench-ch37';
+
+function getRoomId(): string {
+  const param = new URLSearchParams(window.location.search).get('room');
+  return param && param.trim().length > 0 ? param.trim() : 'cadrat-workbench-room';
+}
 
 interface HoverTooltip {
   x: number;
@@ -65,20 +72,29 @@ export function App() {
   const [pendingDiffs, setPendingDiffs] = useState<StateDiffProposal[]>([]);
   const [tooltip, setTooltip] = useState<HoverTooltip | null>(null);
   const [exportData, setExportData] = useState<{ md: string; sidecar: string } | null>(null);
+  const [syncStatus, setSyncStatus] = useState('offline');
+  const [remotePresences, setRemotePresences] = useState<RemoteCursorRange[]>([]);
+  const [checkpoints, setCheckpoints] = useState<CheckpointRecord[]>([]);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const proposalHostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<CadratDomView | null>(null);
   const autoSaveRef = useRef<AutoSaveController | null>(null);
   const adapterRef = useRef<IndexedDbPersistenceAdapter<FictionBible> | null>(null);
+  const syncRef = useRef<CadratSyncSession | null>(null);
+  const checkpointsRef = useRef<CheckpointRecord[]>([]);
+  checkpointsRef.current = checkpoints;
   const bibleRef = useRef<FictionBible>(bible);
   bibleRef.current = bible;
 
   const runtime = useMemo(() => {
-    const store = new LoroCadratStore({ peerId: 1n });
+    const peerNum = BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000));
+    const peerId = `tab-${peerNum.toString(36)}`;
+    const store = new LoroCadratStore({ peerId: peerNum });
+    const presence = new LoroPresenceStore(peerId);
     const editor = new CadratEditor(store, { plugins: [calloutPlugin, sceneBeatPlugin] });
     const proposals = new CadratProposalStore(store);
-    return { store, editor, proposals };
+    return { store, presence, peerId, editor, proposals };
   }, []);
 
   const busRef = useRef<ShadowStateBus<FictionBible> | null>(null);
@@ -133,15 +149,54 @@ export function App() {
         onError: () => setSaveStatus('保存失败'),
       });
       autoSaveRef.current = auto;
+
+      const unsubPresence = runtime.presence.subscribe(() => {
+        setRemotePresences(runtime.presence.getRemotePresences());
+      });
+      const syncSession = new CadratSyncSession({
+        store: runtime.store,
+        presence: runtime.presence,
+        transport: new BroadcastChannelSyncTransport(getRoomId()),
+        roomId: getRoomId(),
+        peerId: runtime.peerId,
+      });
+      syncRef.current = syncSession;
+      syncSession.onStatusChange((st) => setSyncStatus(st));
+      syncSession.start();
+
+      const createCheckpoint = (label?: string): CheckpointRecord => {
+        const nextIdx = checkpointsRef.current.length + 1;
+        const cp: CheckpointRecord = {
+          id: `cp-${Date.now()}-${nextIdx}`,
+          label: label ?? `v${nextIdx}`,
+          createdAt: new Date().toISOString(),
+          frontier: runtime.store.getFrontier(),
+        };
+        setCheckpoints((prev) => [cp, ...prev]);
+        return cp;
+      };
+
+      const restoreCheckpoint = (id: string): boolean => {
+        const target = checkpointsRef.current.find((c) => c.id === id);
+        if (!target || !runtime.store.restoreFrontier) return false;
+        runtime.store.restoreFrontier(target.frontier, 'restore-checkpoint');
+        return true;
+      };
+
       setReady(true);
 
       (window as unknown as Record<string, unknown>).__cadratWorkbench = {
         editor: runtime.editor,
         store: runtime.store,
+        presence: runtime.presence,
+        syncSession,
         proposals: runtime.proposals,
         shadowBus: bus,
         getView: () => viewRef.current,
         flushSave: () => auto.flushNow(),
+        createCheckpoint,
+        restoreCheckpoint,
+        getCheckpoints: () => checkpointsRef.current,
         resetDemo: async () => {
           await adapter.remove(DOC_ID);
           for (const b of runtime.store.getBlocks()) {
@@ -167,12 +222,21 @@ export function App() {
         },
         getMountedBlockCount: () => viewRef.current?.getMountedBlockCount() ?? 0,
       };
+
+      return unsubPresence;
     };
 
-    void init();
+    let unsubPresence: (() => void) | undefined;
+    void init().then((fn) => {
+      unsubPresence = fn;
+    });
 
     return () => {
       cancelled = true;
+      unsubPresence?.();
+      syncRef.current?.destroy();
+      syncRef.current = null;
+      runtime.presence.destroy();
       autoSaveRef.current?.dispose();
       busRef.current?.destroy();
       delete (window as unknown as Record<string, unknown>).__cadratWorkbench;
@@ -293,6 +357,9 @@ export function App() {
           <span className="wb-brand-tag">Stage 3 · v1.0</span>
         </div>
         <div className="wb-top-actions">
+          <span className="wb-status-line" data-testid="sync-status">
+            协同：{syncStatus}（远端 {remotePresences.length}）
+          </span>
           <span className="wb-status-line" data-testid="save-status">{saveStatus}</span>
           <button
             type="button"
@@ -324,6 +391,57 @@ export function App() {
                 {h.text || '（无标题）'}
               </button>
             ))}
+          </div>
+
+          <div className="wb-section">
+            <h3 className="wb-section-title">版本快照 / 时间旅行</h3>
+            <button
+              type="button"
+              className="wb-btn"
+              style={{ width: '100%', marginBottom: 8 }}
+              data-testid="create-checkpoint"
+              onClick={() => {
+                const nextIdx = checkpoints.length + 1;
+                setCheckpoints((prev) => [
+                  {
+                    id: `cp-${Date.now()}-${nextIdx}`,
+                    label: `v${nextIdx}`,
+                    createdAt: new Date().toISOString(),
+                    frontier: runtime.store.getFrontier(),
+                  },
+                  ...prev,
+                ]);
+              }}
+            >
+              创建版本快照
+            </button>
+            {checkpoints.map((cp) => {
+              const diffs = runtime.store.diffFromFrontier
+                ? runtime.store.diffFromFrontier(cp.frontier)
+                : [];
+              const added = diffs.filter((d) => d.kind === 'added').length;
+              const modified = diffs.filter((d) => d.kind === 'modified').length;
+              const removed = diffs.filter((d) => d.kind === 'removed').length;
+              return (
+                <div key={cp.id} className="wb-card">
+                  <div className="wb-card-title">
+                    {cp.label} · {cp.createdAt.slice(11, 19)}
+                  </div>
+                  <div className="wb-card-meta" data-checkpoint-diff={cp.id}>
+                    +{added} / ~{modified} / -{removed}
+                  </div>
+                  <button
+                    type="button"
+                    className="wb-btn"
+                    style={{ marginTop: 4 }}
+                    data-restore-checkpoint={cp.id}
+                    onClick={() => runtime.store.restoreFrontier?.(cp.frontier, 'restore-checkpoint')}
+                  >
+                    恢复此版本
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
           {showExport && exportData && (
@@ -403,6 +521,7 @@ export function App() {
                   editor={runtime.editor}
                   proposals={runtime.proposals}
                   proposalContainer={proposalHostRef.current}
+                  remotePresences={remotePresences}
                   customBlockRenderers={customBlockRenderers}
                   showAnchorLabels={!virtualMode}
                   virtualScroll={

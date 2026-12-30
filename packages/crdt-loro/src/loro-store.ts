@@ -4,6 +4,7 @@ import {
   type AnchorSide,
   type AnchorToken,
   type BlockAttrs,
+  type BlockDiffEntry,
   type BlockId,
   type BlockNode,
   type BlockProvenance,
@@ -60,6 +61,44 @@ function deltaAttributesToMarks(attrs?: Record<string, unknown>): InlineMarks | 
   if (typeof attrs.link === 'string' && attrs.link.length > 0) marks.link = attrs.link;
   if (typeof attrs.entity === 'string' && attrs.entity.length > 0) marks.entity = attrs.entity;
   return Object.keys(marks).length > 0 ? marks : undefined;
+}
+
+function toLoroFrontiers(frontier: FrontierSnapshot): { peer: PeerID; counter: number }[] {
+  return frontier.map((f) => ({ peer: f.peer as PeerID, counter: f.counter }));
+}
+
+function readNodeSnapshot(node: LoroTreeNode, parentId: BlockId | undefined): BlockNode {
+  const existing = node.data.get('content');
+  const content = existing instanceof LoroText ? existing : null;
+  const text = content ? content.toString() : '';
+  const rawRuns: InlineRun[] = [];
+  if (content) {
+    for (const op of content.toDelta()) {
+      if (typeof op.insert === 'string' && op.insert.length > 0) {
+        const marks = deltaAttributesToMarks(op.attributes as Record<string, unknown> | undefined);
+        rawRuns.push(marks ? { text: op.insert, marks } : { text: op.insert });
+      }
+    }
+  }
+  const attrs = parseJsonObject<BlockAttrs>(node.data.get('attrs'), {});
+  const rawProv = node.data.get('provenance');
+  const provenance =
+    typeof rawProv === 'string'
+      ? parseJsonObject<BlockProvenance | undefined>(rawProv, undefined)
+      : undefined;
+
+  return {
+    id: node.id,
+    shortId: toShortId(node.id),
+    parentId,
+    index: node.index() ?? 0,
+    type: parseBlockType(node.data.get('type')),
+    attrs,
+    text,
+    runs: normalizeRuns(rawRuns),
+    length: text.length,
+    provenance,
+  };
 }
 
 export class LoroCadratStore implements CadratStore {
@@ -131,34 +170,9 @@ export class LoroCadratStore implements CadratStore {
   }
 
   private nodeToSnapshot(node: LoroTreeNode, parentId: BlockId | undefined): BlockNode {
-    const content = this.getTextContainer(node);
-    const text = content.toString();
-    const rawRuns: InlineRun[] = [];
-    for (const op of content.toDelta()) {
-      if (typeof op.insert === 'string' && op.insert.length > 0) {
-        const marks = deltaAttributesToMarks(op.attributes as Record<string, unknown> | undefined);
-        rawRuns.push(marks ? { text: op.insert, marks } : { text: op.insert });
-      }
-    }
-    const attrs = parseJsonObject<BlockAttrs>(node.data.get('attrs'), {});
-    const rawProv = node.data.get('provenance');
-    const provenance =
-      typeof rawProv === 'string'
-        ? parseJsonObject<BlockProvenance | undefined>(rawProv, undefined)
-        : undefined;
-
-    return {
-      id: node.id,
-      shortId: toShortId(node.id),
-      parentId,
-      index: node.index() ?? 0,
-      type: parseBlockType(node.data.get('type')),
-      attrs,
-      text,
-      runs: normalizeRuns(rawRuns),
-      length: text.length,
-      provenance,
-    };
+    // Ensure container exists on live nodes before reading.
+    this.getTextContainer(node);
+    return readNodeSnapshot(node, parentId);
   }
 
   createBlock(text: string, options: CreateBlockOptions = {}): BlockId {
@@ -418,6 +432,62 @@ export class LoroCadratStore implements CadratStore {
 
   getFrontier(): FrontierSnapshot {
     return this.doc.frontiers().map((op) => ({ peer: op.peer, counter: op.counter }));
+  }
+
+  getBlocksAtFrontier(frontier: FrontierSnapshot): BlockNode[] {
+    const forked = this.doc.forkAt(toLoroFrontiers(frontier));
+    const forkedTree = forked.getTree('blocks');
+    const out: BlockNode[] = [];
+    const visit = (nodes: LoroTreeNode[], parentId: BlockId | undefined) => {
+      for (const node of nodes) {
+        if (node.isDeleted()) continue;
+        out.push(readNodeSnapshot(node, parentId));
+        const children = node.children();
+        if (children && children.length > 0) {
+          visit(children, node.id);
+        }
+      }
+    };
+    visit(forkedTree.roots(), undefined);
+    return out;
+  }
+
+  diffFromFrontier(frontier: FrontierSnapshot): BlockDiffEntry[] {
+    const before = this.getBlocksAtFrontier(frontier);
+    const after = this.getBlocks();
+    const beforeMap = new Map(before.map((b) => [b.id, b]));
+    const afterMap = new Map(after.map((b) => [b.id, b]));
+    const entries: BlockDiffEntry[] = [];
+
+    for (const b of before) {
+      const a = afterMap.get(b.id);
+      if (!a) {
+        entries.push({ kind: 'removed', blockId: b.id, beforeText: b.text });
+      } else if (a.text !== b.text || a.type !== b.type) {
+        entries.push({
+          kind: 'modified',
+          blockId: b.id,
+          beforeText: b.text,
+          afterText: a.text,
+        });
+      } else {
+        entries.push({ kind: 'unchanged', blockId: b.id, beforeText: b.text, afterText: a.text });
+      }
+    }
+
+    for (const a of after) {
+      if (!beforeMap.has(a.id)) {
+        entries.push({ kind: 'added', blockId: a.id, afterText: a.text });
+      }
+    }
+
+    return entries;
+  }
+
+  restoreFrontier(frontier: FrontierSnapshot, origin = 'restore-checkpoint'): void {
+    this.doc.revertTo(toLoroFrontiers(frontier));
+    this.invalidateAll();
+    this.commit(origin);
   }
 
   exportSnapshot(): Uint8Array {

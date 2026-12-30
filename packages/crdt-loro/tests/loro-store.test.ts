@@ -256,4 +256,50 @@ describe('LoroCadratStore + CadratEditor', () => {
     expect(storeB.getBlock(bBeat)?.type).toBe('scene-beat');
     expect(storeB.getBlock(bBeat)?.attrs.expanded).toBe(true);
   });
+
+  it('supports Frontier snapshots, non-destructive history inspection, diffs, and undoable restore', () => {
+    const peerA = new LoroCadratStore({ peerId: 40n });
+    const peerB = new LoroCadratStore({ peerId: 41n });
+    const forwarded: Uint8Array[] = [];
+    peerA.subscribeLocalUpdates((u) => forwarded.push(u));
+
+    const b1 = peerA.createBlock('第一章 初见');
+    const b2 = peerA.createBlock('林渊踏入雨夜。');
+    const f1 = peerA.getFrontier();
+
+    peerB.importUpdate(peerA.exportSnapshot());
+
+    peerA.replaceRange(b2, 0, peerA.getText(b2).length, '林渊转身退入檐下。');
+    const b3 = peerA.createBlock('远处更鼓三响。');
+
+    // Historical inspection must NOT mutate live doc
+    const snapAtF1 = peerA.getBlocksAtFrontier(f1);
+    expect(snapAtF1.map((b) => b.text)).toEqual(['第一章 初见', '林渊踏入雨夜。']);
+    expect(peerA.getText(b2)).toBe('林渊转身退入檐下。');
+
+    const diff = peerA.diffFromFrontier(f1);
+    expect(diff.find((d) => d.blockId === b1)?.kind).toBe('unchanged');
+    expect(diff.find((d) => d.blockId === b2)).toMatchObject({
+      kind: 'modified',
+      beforeText: '林渊踏入雨夜。',
+      afterText: '林渊转身退入檐下。',
+    });
+    expect(diff.find((d) => d.blockId === b3)?.kind).toBe('added');
+
+    // Sync forward edits, then restore checkpoint and replicate to peerB
+    peerA.restoreFrontier(f1);
+    expect(peerA.getText(b2)).toBe('林渊踏入雨夜。');
+    expect(peerA.getBlocks().map((b) => b.id)).toEqual([b1, b2]);
+
+    for (const pkt of forwarded) {
+      peerB.importUpdate(pkt);
+    }
+    expect(peerB.getText(b2)).toBe('林渊踏入雨夜。');
+    expect(peerB.getBlocks().map((b) => b.id)).toEqual([b1, b2]);
+
+    // 1-step Undo restores post-edit state
+    expect(peerA.undo()).toBe(true);
+    expect(peerA.getText(b2)).toBe('林渊转身退入檐下。');
+    expect(peerA.getBlocks().some((b) => b.id === b3)).toBe(true);
+  });
 });

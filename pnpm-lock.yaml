@@ -283,6 +283,9 @@ importers:
       '@cadrat/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      '@cadrat/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       loro-crdt:
         specifier: ^1.21.4
         version: 1.21.4
@@ -393,6 +396,15 @@ importers:
         specifier: workspace:*
         version: link:../io-markdown
     devDependencies:
+      '@cadrat/crdt-loro':
+        specifier: workspace:*
+        version: link:../crdt-loro
+
+  packages/sync:
+    dependencies:
+      '@cadrat/core':
+        specifier: workspace:*
+        version: link:../core
       '@cadrat/crdt-loro':
         specifier: workspace:*
         version: link:../crdt-loro

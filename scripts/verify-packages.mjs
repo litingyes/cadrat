@@ -8,6 +8,7 @@ const ROOT = process.cwd();
 const PACKAGES = [
   'core',
   'crdt-loro',
+  'sync',
   'ai',
   'state',
   'io-markdown',
@@ -93,6 +94,7 @@ try {
 import assert from 'node:assert/strict';
 import { CadratEditor, calloutPlugin, sceneBeatPlugin } from '@cadrat/core';
 import { LoroCadratStore } from '@cadrat/crdt-loro';
+import { CadratSyncSession, MemorySyncHub } from '@cadrat/sync';
 import { CadratProposalStore, extractAgentContext, executeAgentTool } from '@cadrat/ai';
 import { ShadowStateBus, createFictionContinuityProjector } from '@cadrat/state';
 import { parseClipboardHtml, serializeBlocksToMarkdown } from '@cadrat/io-markdown';
@@ -136,7 +138,19 @@ assert.equal(store2.getText(b1), store.getText(b1));
 assert.equal(imported.source, 'sidecar');
 assert.ok(imported.shadowState);
 assert.equal(bundle.sidecar.docId, 'smoke-doc');
-console.log('Node ESM smoke test PASSED for 6 runtime packages.');
+
+const hub = new MemorySyncHub();
+const sA = new LoroCadratStore({ peerId: 101n });
+const sB = new LoroCadratStore({ peerId: 102n });
+const syncA = new CadratSyncSession({ store: sA, transport: hub.createTransport('r', 'a'), roomId: 'r', peerId: 'a' });
+const syncB = new CadratSyncSession({ store: sB, transport: hub.createTransport('r', 'b'), roomId: 'r', peerId: 'b' });
+syncA.start();
+syncB.start();
+const sb = sA.createBlock('Synced hello');
+assert.equal(sB.getText(sb), 'Synced hello');
+syncA.destroy();
+syncB.destroy();
+console.log('Node ESM smoke test PASSED for 7 runtime packages.');
 `;
   const smokePath = path.join(tmpConsumer, 'smoke.mjs');
   fs.writeFileSync(smokePath, smokeScript, 'utf8');
@@ -146,6 +160,7 @@ console.log('Node ESM smoke test PASSED for 6 runtime packages.');
   const consumerTs = `
 import { CadratEditor, type Diagnostic, type DiagnosticQuickFix } from '@cadrat/core';
 import { LoroCadratStore, LoroPresenceStore } from '@cadrat/crdt-loro';
+import { CadratSyncSession, MemorySyncHub, BroadcastChannelSyncTransport, WebSocketSyncTransport } from '@cadrat/sync';
 import { CadratProposalStore, extractAgentContext, executeAgentTool } from '@cadrat/ai';
 import { ShadowStateBus, createFictionContinuityProjector, type FictionBible } from '@cadrat/state';
 import { parseClipboardHtml, serializeBlocksToMarkdown, insertParsedBlocks } from '@cadrat/io-markdown';
@@ -158,6 +173,10 @@ export const checkRefs = [
   CadratEditor,
   LoroCadratStore,
   LoroPresenceStore,
+  CadratSyncSession,
+  MemorySyncHub,
+  BroadcastChannelSyncTransport,
+  WebSocketSyncTransport,
   CadratProposalStore,
   extractAgentContext,
   executeAgentTool,
@@ -202,7 +221,7 @@ export type CheckTypes = [Diagnostic, DiagnosticQuickFix, FictionBible];
     { cwd: tmpConsumer, stdio: 'inherit' },
   );
 
-  console.log('Strict NodeNext TypeScript consumer check PASSED for all 9 packed packages.');
+  console.log('Strict NodeNext TypeScript consumer check PASSED for all 10 packed packages.');
 } finally {
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 }

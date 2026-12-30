@@ -75,6 +75,20 @@ export interface ResolvedAnchor {
 
 export type FrontierSnapshot = ReadonlyArray<{ peer: string; counter: number }>;
 
+export interface CheckpointRecord {
+  id: string;
+  label: string;
+  createdAt: string;
+  frontier: FrontierSnapshot;
+}
+
+export interface BlockDiffEntry {
+  kind: 'added' | 'removed' | 'modified' | 'unchanged';
+  blockId: BlockId;
+  beforeText?: string;
+  afterText?: string;
+}
+
 export type DiagnosticSeverity = 'info' | 'warning' | 'error';
 
 export interface DiagnosticQuickFix {
@@ -165,9 +179,13 @@ export interface CadratStore {
   resolveAnchor(anchor: AnchorToken): ResolvedAnchor | null;
 
   getFrontier(): FrontierSnapshot;
+  getBlocksAtFrontier?(frontier: FrontierSnapshot): BlockNode[];
+  restoreFrontier?(frontier: FrontierSnapshot, origin?: string): void;
+  diffFromFrontier?(frontier: FrontierSnapshot): BlockDiffEntry[];
   exportSnapshot(): Uint8Array;
   exportUpdate(): Uint8Array;
   importUpdate(bytes: Uint8Array): void;
 
   subscribe(listener: (event: StoreChangeEvent) => void): () => void;
+  subscribeLocalUpdates?(listener: (bytes: Uint8Array) => void): () => void;
 }
