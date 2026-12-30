@@ -84,4 +84,41 @@ describe('@cadrat/state', () => {
     expect(editor.getDiagnostics().some((d) => d.ruleId === 'fiction/injury-contradiction')).toBe(true);
     bus.destroy();
   });
+
+  it('emits quickFix proposals, flags item ownership contradictions, and resolves foreshadowings', () => {
+    const store = new LoroCadratStore({ peerId: 4n });
+    const editor = new CadratEditor(store);
+    store.createBlock('林渊跃起挥剑，脱口说出顾沉舟的密令，眼中闪过一丝锋芒。');
+    store.createBlock('随后将青玉佩交给了苏晚照，并查明斜痕来历。');
+    store.createBlock('夜深时，林渊掏出青玉佩端详。');
+
+    const bus = new ShadowStateBus(createFictionContinuityProjector());
+    bus.bindToEditor(editor);
+
+    const initialDiags = editor.getDiagnostics();
+    expect(initialDiags.find((d) => d.ruleId === 'fiction/injury-contradiction')?.quickFix?.replacement).toBe(
+      '强忍左肩剧痛，侧身格挡',
+    );
+    expect(initialDiags.find((d) => d.ruleId === 'fiction/knowledge-leak')?.quickFix?.replacement).toBe(
+      '城南暗桩失联的消息',
+    );
+    expect(initialDiags.find((d) => d.ruleId === 'fiction/anti-slop')?.quickFix?.replacement).toBe(
+      '目光骤然收紧，透出',
+    );
+
+    const pending = bus.getSnapshot().pendingDiffs;
+    const ownerDiff = pending.find((d) => d.entityType === 'item' && d.field === 'owner')!;
+    const scarDiff = pending.find((d) => d.entityType === 'foreshadowing' && d.field === 'foreshadowings')!;
+    expect(ownerDiff).toBeTruthy();
+    expect(scarDiff).toBeTruthy();
+
+    expect(bus.acceptStateDiff(ownerDiff.id)).toBe(true);
+    const ownerDiag = editor
+      .getDiagnostics()
+      .find((d) => d.ruleId === 'fiction/item-owner-contradiction');
+    expect(ownerDiag?.quickFix?.replacement).toContain('苏晚照');
+
+    expect(bus.acceptStateDiff(scarDiff.id)).toBe(true);
+    expect(bus.getSnapshot().state.foreshadowings).toEqual([]);
+  });
 });

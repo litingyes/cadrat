@@ -1,1 +1,1 @@
-export { CadratEditorElement, defineCadratElement } from './cadrat-editor-element';
+export { CadratEditorElement, defineCadratElement } from './cadrat-editor-element.js';

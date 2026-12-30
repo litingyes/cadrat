@@ -1,2 +1,2 @@
-export * from './dual-track';
-export * from './adapters';
+export * from './dual-track.js';
+export * from './adapters.js';

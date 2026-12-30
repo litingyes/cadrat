@@ -7,7 +7,7 @@ import type {
   CadratStore,
   HeadingLevel,
   InlineRun,
-} from './types';
+} from './types.js';
 
 /**
  * Deterministic 6-char base36 short ID derived from a stable BlockId (FNV-1a 32-bit).

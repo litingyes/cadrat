@@ -4,7 +4,7 @@ import {
   type BlockId,
   type CadratStore,
 } from '@cadrat/core';
-import type { AgentContextResult } from './types';
+import type { AgentContextResult } from './types.js';
 
 export interface ExtractAgentContextOptions {
   targetBlockId: BlockId;

@@ -27,7 +27,7 @@ import {
   type PeerID,
   type TreeID,
 } from 'loro-crdt';
-import { base64ToBytes, bytesToBase64 } from './base64';
+import { base64ToBytes, bytesToBase64 } from './base64.js';
 
 export interface LoroCadratStoreOptions {
   peerId?: PeerID | bigint | number;
@@ -67,6 +67,9 @@ export class LoroCadratStore implements CadratStore {
   readonly tree: LoroTree;
   readonly undoManager: UndoManager;
   private historyMode: 'undo' | 'redo' | null = null;
+  private readonly blockCache = new Map<BlockId, BlockNode>();
+  private orderedIds: BlockId[] | null = null;
+  private blocksCache: BlockNode[] | null = null;
 
   constructor(options: LoroCadratStoreOptions = {}) {
     this.doc = new LoroDoc();
@@ -90,6 +93,25 @@ export class LoroCadratStore implements CadratStore {
       mergeInterval: options.mergeInterval ?? 0,
       maxUndoSteps: options.maxUndoSteps ?? 200,
     });
+
+    // Register internal cache invalidation BEFORE any external subscriber can attach
+    // so remote imports, undo/redo, and checkouts always invalidate before listeners read.
+    this.doc.subscribe((ev) => {
+      if (ev.by !== 'local' || this.historyMode !== null) {
+        this.invalidateAll();
+      }
+    });
+  }
+
+  private invalidateBlock(blockId: BlockId): void {
+    this.blockCache.delete(blockId);
+    this.blocksCache = null;
+  }
+
+  private invalidateAll(): void {
+    this.blockCache.clear();
+    this.orderedIds = null;
+    this.blocksCache = null;
   }
 
   private getTextContainer(node: LoroTreeNode): LoroText {
@@ -154,6 +176,7 @@ export class LoroCadratStore implements CadratStore {
     if (text.length > 0) {
       content.insert(0, text);
     }
+    this.invalidateAll();
     if (options.commit !== false) {
       this.commit(options.origin ?? 'create-block');
     }
@@ -162,11 +185,13 @@ export class LoroCadratStore implements CadratStore {
 
   deleteBlock(blockId: BlockId, commit = true, origin = 'delete-block'): void {
     this.tree.delete(blockId as TreeID);
+    this.invalidateAll();
     if (commit) this.commit(origin);
   }
 
   moveBlock(blockId: BlockId, index?: number, parentId?: BlockId, commit = true, origin = 'move-block'): void {
     this.tree.move(blockId as TreeID, parentId as TreeID | undefined, index);
+    this.invalidateAll();
     if (commit) this.commit(origin);
   }
 
@@ -182,6 +207,7 @@ export class LoroCadratStore implements CadratStore {
     if (attrs !== undefined) {
       node.data.set('attrs', JSON.stringify(attrs));
     }
+    this.invalidateBlock(blockId);
     if (commit) this.commit(origin);
   }
 
@@ -194,6 +220,7 @@ export class LoroCadratStore implements CadratStore {
     const node = this.requireNode(blockId);
     const current = parseJsonObject<BlockAttrs>(node.data.get('attrs'), {});
     node.data.set('attrs', JSON.stringify({ ...current, ...attrs }));
+    this.invalidateBlock(blockId);
     if (commit) this.commit(origin);
   }
 
@@ -205,21 +232,42 @@ export class LoroCadratStore implements CadratStore {
   ): void {
     const node = this.requireNode(blockId);
     node.data.set('provenance', JSON.stringify(provenance));
+    this.invalidateBlock(blockId);
     if (commit) this.commit(origin);
   }
 
   getBlock(blockId: BlockId): BlockNode | null {
+    const cached = this.blockCache.get(blockId);
+    if (cached) return cached;
     const node = this.tree.getNodeByID(blockId as TreeID);
     if (!node || node.isDeleted()) return null;
-    return this.nodeToSnapshot(node, node.parent()?.id);
+    const snap = this.nodeToSnapshot(node, node.parent()?.id);
+    this.blockCache.set(blockId, snap);
+    return snap;
   }
 
   getBlocks(): BlockNode[] {
+    if (this.blocksCache !== null) {
+      return this.blocksCache.slice();
+    }
+    if (this.orderedIds !== null) {
+      const out: BlockNode[] = [];
+      for (const id of this.orderedIds) {
+        const snap = this.getBlock(id);
+        if (snap) out.push(snap);
+      }
+      this.blocksCache = out;
+      return out.slice();
+    }
     const out: BlockNode[] = [];
+    const ids: BlockId[] = [];
     const visit = (nodes: LoroTreeNode[], parentId: BlockId | undefined) => {
       for (const node of nodes) {
         if (node.isDeleted()) continue;
-        out.push(this.nodeToSnapshot(node, parentId));
+        const snap = this.nodeToSnapshot(node, parentId);
+        this.blockCache.set(node.id, snap);
+        ids.push(node.id);
+        out.push(snap);
         const children = node.children();
         if (children && children.length > 0) {
           visit(children, node.id);
@@ -227,7 +275,9 @@ export class LoroCadratStore implements CadratStore {
       }
     };
     visit(this.tree.roots(), undefined);
-    return out;
+    this.orderedIds = ids;
+    this.blocksCache = out;
+    return out.slice();
   }
 
   getText(blockId: BlockId): string {
@@ -239,6 +289,7 @@ export class LoroCadratStore implements CadratStore {
     const content = this.getTextContainer(this.requireNode(blockId));
     const clamped = Math.max(0, Math.min(content.length, offset));
     content.insert(clamped, text);
+    this.invalidateBlock(blockId);
     if (commit) this.commit(origin);
   }
 
@@ -249,6 +300,7 @@ export class LoroCadratStore implements CadratStore {
     const safeLen = Math.min(length, content.length - start);
     if (safeLen <= 0) return;
     content.delete(start, safeLen);
+    this.invalidateBlock(blockId);
     if (commit) this.commit(origin);
   }
 
@@ -264,6 +316,7 @@ export class LoroCadratStore implements CadratStore {
     const s = Math.max(0, Math.min(content.length, start));
     const e = Math.max(s, Math.min(content.length, end));
     content.splice(s, e - s, text);
+    this.invalidateBlock(blockId);
     if (commit) this.commit(origin);
   }
 
@@ -281,6 +334,7 @@ export class LoroCadratStore implements CadratStore {
     const e = Math.max(s, Math.min(content.length, end));
     if (e <= s) return;
     content.mark({ start: s, end: e }, mark, value);
+    this.invalidateBlock(blockId);
     if (commit) this.commit(origin);
   }
 
@@ -297,6 +351,7 @@ export class LoroCadratStore implements CadratStore {
     const e = Math.max(s, Math.min(content.length, end));
     if (e <= s) return;
     content.unmark({ start: s, end: e }, mark);
+    this.invalidateBlock(blockId);
     if (commit) this.commit(origin);
   }
 
@@ -307,7 +362,9 @@ export class LoroCadratStore implements CadratStore {
   undo(): boolean {
     this.historyMode = 'undo';
     try {
-      return this.undoManager.undo();
+      const ok = this.undoManager.undo();
+      this.invalidateAll();
+      return ok;
     } finally {
       this.historyMode = null;
     }
@@ -316,7 +373,9 @@ export class LoroCadratStore implements CadratStore {
   redo(): boolean {
     this.historyMode = 'redo';
     try {
-      return this.undoManager.redo();
+      const ok = this.undoManager.redo();
+      this.invalidateAll();
+      return ok;
     } finally {
       this.historyMode = null;
     }
@@ -371,6 +430,7 @@ export class LoroCadratStore implements CadratStore {
 
   importUpdate(bytes: Uint8Array): void {
     this.doc.import(bytes);
+    this.invalidateAll();
   }
 
   subscribe(listener: (event: StoreChangeEvent) => void): () => void {

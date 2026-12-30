@@ -1,4 +1,4 @@
-import type { BlockAttrs, BlockType, HeadingLevel } from './types';
+import type { BlockAttrs, BlockType, HeadingLevel } from './types.js';
 
 export interface BlockShortcutMatch {
   type: BlockType;

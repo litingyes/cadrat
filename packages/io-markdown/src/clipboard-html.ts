@@ -1,5 +1,5 @@
 import { normalizeRuns, type BlockAttrs, type BlockType, type HeadingLevel, type InlineMarks, type InlineRun } from '@cadrat/core';
-import { sanitizeHref, type ParsedBlock } from './types';
+import { sanitizeHref, type ParsedBlock } from './types.js';
 
 function decodeEntities(input: string): string {
   return input

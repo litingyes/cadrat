@@ -9,6 +9,7 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'Architecture', link: '/guide/architecture' },
+      { text: 'Benchmarks', link: '/guide/packages-and-benchmarks' },
       { text: 'Live Demo', link: '/demo/' },
     ],
     sidebar: [
@@ -17,6 +18,14 @@ export default defineConfig({
         items: [
           { text: 'Getting Started', link: '/guide/getting-started' },
           { text: 'Architecture', link: '/guide/architecture' },
+        ],
+      },
+      {
+        text: 'Core Guides',
+        items: [
+          { text: 'AI Proposals & Shadow State', link: '/guide/ai-and-shadow-state' },
+          { text: 'Plugins, Storage & Virtualization', link: '/guide/plugins-and-storage' },
+          { text: 'Packages & Benchmarks (v1.0)', link: '/guide/packages-and-benchmarks' },
         ],
       },
       {

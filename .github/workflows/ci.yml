@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [release, main]
+  pull_request:
+
+jobs:
+  verify-and-pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.31.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      - run: pnpm test:chaos
+      - run: pnpm build:packages
+      - run: pnpm verify:packages
+      - run: pnpm deploy:site:dry-run
+      - run: pnpm deploy:workbench:dry-run
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.31.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @cadrat/spike exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm test:e2e

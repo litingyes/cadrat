@@ -1,5 +1,5 @@
 import { normalizeRuns, type BlockNode, type HeadingLevel, type InlineRun } from '@cadrat/core';
-import { sanitizeHref, type ParsedBlock } from './types';
+import { sanitizeHref, type ParsedBlock } from './types.js';
 
 function parseInlineMarkdown(input: string): InlineRun[] {
   const runs: InlineRun[] = [];

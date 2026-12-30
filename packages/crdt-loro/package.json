@@ -1,11 +1,31 @@
 {
   "name": "@cadrat/crdt-loro",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/litingyes/cadrat.git",
+    "directory": "packages/crdt-loro"
+  },
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      }
     }
   },
   "dependencies": {
@@ -13,7 +33,9 @@
     "loro-crdt": "^1.21.4"
   },
   "scripts": {
+    "build": "node ../../scripts/build-packages.mjs crdt-loro",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run tests/loro-store.test.ts",
+    "test:chaos": "vitest run tests/chaos.test.ts"
   }
 }

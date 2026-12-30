@@ -5,6 +5,7 @@ import {
   calloutPlugin,
   sceneBeatPlugin,
   type BlockNode,
+  type Diagnostic,
 } from '@cadrat/core';
 import { LoroCadratStore } from '@cadrat/crdt-loro';
 import type { CadratDomView, CustomBlockRenderer } from '@cadrat/dom';
@@ -265,6 +266,23 @@ export function App() {
     api?.loadLongNovel(1500);
   };
 
+  const proposeQuickFix = (d: Diagnostic) => {
+    if (!d.quickFix) return;
+    const p = runtime.proposals.startInlinePatch({
+      blockId: d.blockId,
+      startOffset: d.start,
+      endOffset: d.end,
+      reason: d.quickFix.reason ?? d.message,
+      provenance: {
+        source: d.source ?? 'shadow-linter',
+        ruleId: d.ruleId,
+        promptSummary: d.quickFix.label,
+      },
+    });
+    runtime.proposals.appendChunk(p.id, d.quickFix.replacement);
+    runtime.proposals.finishStreaming(p.id);
+  };
+
   const outlineBlocks = snap.blocks.filter((b) => b.type === 'heading').slice(0, 40);
 
   return (
@@ -418,6 +436,10 @@ export function App() {
                 <div>持有人：{item.owner}</div>
               </div>
             ))}
+            <div className="wb-card">
+              <div className="wb-card-title">待回收伏笔 ({bible.foreshadowings.length})</div>
+              <div>{bible.foreshadowings.join('、') || '已全部回收'}</div>
+            </div>
           </div>
 
           <div className="wb-section">
@@ -457,6 +479,18 @@ export function App() {
               <div key={d.id} className={`wb-card ${d.severity}`}>
                 <div className="wb-card-title">{d.ruleId}</div>
                 <div>{d.message}</div>
+                {d.quickFix && (
+                  <div style={{ marginTop: 6 }}>
+                    <button
+                      type="button"
+                      className="wb-btn primary"
+                      data-quickfix-rule={d.ruleId}
+                      onClick={() => proposeQuickFix(d)}
+                    >
+                      一键修复：{d.quickFix.label}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

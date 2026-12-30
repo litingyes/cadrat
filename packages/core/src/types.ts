@@ -77,6 +77,12 @@ export type FrontierSnapshot = ReadonlyArray<{ peer: string; counter: number }>;
 
 export type DiagnosticSeverity = 'info' | 'warning' | 'error';
 
+export interface DiagnosticQuickFix {
+  label: string;
+  replacement: string;
+  reason?: string;
+}
+
 export interface Diagnostic {
   id: string;
   blockId: BlockId;
@@ -86,6 +92,7 @@ export interface Diagnostic {
   ruleId: string;
   message: string;
   source?: string;
+  quickFix?: DiagnosticQuickFix;
 }
 
 export interface SearchMatch {

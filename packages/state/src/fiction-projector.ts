@@ -1,5 +1,5 @@
-import type { BlockNode, Diagnostic } from '@cadrat/core';
-import type { ShadowAnalysisResult, ShadowProjector, StateDiffProposal } from './types';
+import type { BlockNode, Diagnostic, DiagnosticQuickFix } from '@cadrat/core';
+import type { ShadowAnalysisResult, ShadowProjector, StateDiffProposal } from './types.js';
 
 export interface CharacterBibleEntry {
   name: string;
@@ -62,9 +62,46 @@ function cloneBible(bible: FictionBible): FictionBible {
   };
 }
 
-const STRENUOUS_ACTIONS = ['跃起挥剑', '翻墙疾驰', '双手拉弓'];
-const ANTI_SLOP_CLICHES = ['嘴角微微上扬', '眼中闪过一丝', '心中愈发警惕'];
+const STRENUOUS_ACTION_FIXES: Record<string, DiagnosticQuickFix> = {
+  跃起挥剑: {
+    label: '改为带伤格挡',
+    replacement: '强忍左肩剧痛，侧身格挡',
+    reason: '符合林渊左肩暗伤设定',
+  },
+  翻墙疾驰: {
+    label: '改为低身绕行',
+    replacement: '贴着墙根快步绕行',
+    reason: '符合林渊左肩暗伤设定',
+  },
+  双手拉弓: {
+    label: '改为单手扣弦',
+    replacement: '单手扣紧箭弦',
+    reason: '符合林渊左肩暗伤设定',
+  },
+};
+
+const ANTI_SLOP_FIXES: Record<string, DiagnosticQuickFix> = {
+  嘴角微微上扬: {
+    label: '改为具体神态',
+    replacement: '唇线轻轻一动',
+    reason: '去模板化表达',
+  },
+  眼中闪过一丝: {
+    label: '改为具体眼神',
+    replacement: '目光骤然收紧，透出',
+    reason: '去模板化表达',
+  },
+  心中愈发警惕: {
+    label: '改为感官细节',
+    replacement: '指节悄然扣紧刀柄',
+    reason: '去模板化表达',
+  },
+};
+
 const SECRET_PATTERN = '顾沉舟的密令';
+const FORESHADOWING_SCAR = '铁匣上的北境短刃斜痕';
+const FORESHADOWING_RESOLVE_PHRASES = ['查明斜痕来历', '北境短刃斜痕的真相'];
+const JADE_POSSESSION_PHRASES = ['林渊掏出青玉佩', '林渊摩挲着青玉佩'];
 
 export function createFictionContinuityProjector(
   initialBible?: FictionBible,
@@ -137,6 +174,24 @@ export function createFictionContinuityProjector(
           });
         }
 
+        if (
+          state.foreshadowings.includes(FORESHADOWING_SCAR) &&
+          FORESHADOWING_RESOLVE_PHRASES.some((phrase) => text.includes(phrase))
+        ) {
+          const evidence = FORESHADOWING_RESOLVE_PHRASES.find((phrase) => text.includes(phrase))!;
+          stateDiffs.push({
+            id: `diff-foreshadowing-scar-${block.id}`,
+            entityType: 'foreshadowing',
+            entityId: 'iron-box-scar',
+            field: 'foreshadowings',
+            before: [...state.foreshadowings],
+            after: state.foreshadowings.filter((f) => f !== FORESHADOWING_SCAR),
+            sourceBlockId: block.id,
+            evidence,
+            status: 'pending',
+          });
+        }
+
         // --- Reverse checks (State -> Doc Diagnostics) ---
         if (linyuan && linyuan.status === 'injured' && linyuan.injuries.length > 0) {
           const remindIdx = text.indexOf('暗伤');
@@ -153,7 +208,7 @@ export function createFictionContinuityProjector(
             });
           }
 
-          for (const action of STRENUOUS_ACTIONS) {
+          for (const [action, quickFix] of Object.entries(STRENUOUS_ACTION_FIXES)) {
             const idx = text.indexOf(action);
             if (idx !== -1) {
               diagnostics.push({
@@ -165,6 +220,31 @@ export function createFictionContinuityProjector(
                 ruleId: 'fiction/injury-contradiction',
                 message: `防吃书冲突：设定中${linyuan.name}「${linyuan.injuries.join('、')}」未愈，不能直接「${action}」。`,
                 source: 'fiction-bible',
+                quickFix,
+              });
+            }
+          }
+        }
+
+        // Item ownership contradiction check
+        if (jade && jade.owner !== '林渊') {
+          for (const phrase of JADE_POSSESSION_PHRASES) {
+            const idx = text.indexOf(phrase);
+            if (idx !== -1) {
+              diagnostics.push({
+                id: `diag-jade-owner-${block.id}-${idx}`,
+                blockId: block.id,
+                start: idx,
+                end: idx + phrase.length,
+                severity: 'error',
+                ruleId: 'fiction/item-owner-contradiction',
+                message: `防吃书冲突：设定中「${jade.name}」当前归属「${jade.owner}」，不能写「${phrase}」。`,
+                source: 'fiction-bible',
+                quickFix: {
+                  label: '改为发现玉佩不在身侧',
+                  replacement: `林渊摸向空荡荡的腰间，想起青玉佩已交由${jade.owner}保管`,
+                  reason: '与道具归属图谱保持一致',
+                },
               });
             }
           }
@@ -183,12 +263,17 @@ export function createFictionContinuityProjector(
               ruleId: 'fiction/knowledge-leak',
               message: `知识边界越界：${linyuan.name}在当前时间点尚未得知「${SECRET_PATTERN}」。`,
               source: 'fiction-bible',
+              quickFix: {
+                label: '改为已知线索',
+                replacement: '城南暗桩失联的消息',
+                reason: '林渊当前时间点尚未得知顾沉舟的密令',
+              },
             });
           }
         }
 
         // Anti-slop cliché linter
-        for (const phrase of ANTI_SLOP_CLICHES) {
+        for (const [phrase, quickFix] of Object.entries(ANTI_SLOP_FIXES)) {
           const idx = text.indexOf(phrase);
           if (idx !== -1) {
             diagnostics.push({
@@ -200,6 +285,7 @@ export function createFictionContinuityProjector(
               ruleId: 'fiction/anti-slop',
               message: `去模板化建议：高频套话「${phrase}」，建议改为具体动作或感官细节。`,
               source: 'style-linter',
+              quickFix,
             });
           }
         }
@@ -224,6 +310,12 @@ export function createFictionContinuityProjector(
         if (item && diff.field === 'owner' && typeof diff.after === 'string') {
           item.owner = diff.after;
         }
+      } else if (
+        diff.entityType === 'foreshadowing' &&
+        diff.field === 'foreshadowings' &&
+        Array.isArray(diff.after)
+      ) {
+        next.foreshadowings = diff.after.map(String);
       }
       return next;
     },

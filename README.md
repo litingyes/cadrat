@@ -46,19 +46,29 @@ cadrat/
 ```bash
 pnpm install
 
-# Stage 0 technical spike
+# Full Stage 4 verification (purity check, typecheck, unit tests, builds)
+pnpm verify
+
+# 5-peer, 10,000-op CRDT chaos convergence test
+pnpm test:chaos
+
+# Build all 9 publishable v1.0.0 packages (dist/ ESM + .d.ts) and verify via pnpm pack
+pnpm build:packages
+pnpm verify:packages
+
+# Full release gate (verify + chaos + build/verify packages + Cloudflare dry-runs)
+pnpm verify:release
+
+# Run 3-engine Playwright E2E & SLA benchmark tests (spike + site + workbench)
+pnpm test:e2e
+
+# Local dev servers
 pnpm dev:spike
-pnpm build:spike
-pnpm test:spike:unit
-pnpm test:spike:e2e
-
-# Public docs & interactive demo site
 pnpm dev:site
-pnpm build:site
-
-# Typecheck all workspace packages
-pnpm typecheck
+pnpm dev:workbench
 ```
+
+All 9 packages under `packages/` are versioned at `1.0.0` with `publishConfig` pointing at compiled `dist/` ESM + `.d.ts` artifacts while keeping workspace `exports` pointed at `./src` for zero-prebuild local dev and Cloudflare Workers Builds. See [CHANGELOG.md](./CHANGELOG.md) for release notes.
 
 ## Deploy to Cloudflare Workers
 

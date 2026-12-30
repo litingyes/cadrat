@@ -4,6 +4,7 @@ import type {
   BlockProvenance,
   BlockType,
   DiagnosticSeverity,
+  DiagnosticQuickFix,
   FrontierSnapshot,
   AnchorToken,
 } from '@cadrat/core';
@@ -119,4 +120,5 @@ export type AgentToolCall =
       ruleId: string;
       message: string;
       source?: string;
+      quickFix?: DiagnosticQuickFix;
     };

@@ -1,5 +1,5 @@
-import type { CadratEditor } from './editor';
-import type { BlockAttrs, BlockNode } from './types';
+import type { CadratEditor } from './editor.js';
+import type { BlockAttrs, BlockNode } from './types.js';
 
 export interface BlockSchemaSpec {
   type: string;

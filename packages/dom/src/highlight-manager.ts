@@ -4,7 +4,7 @@ import {
   collectTextNodes,
   supportsCustomHighlights,
   type TextNodeEntry,
-} from './dom-utils';
+} from './dom-utils.js';
 
 export type HighlightLayerName =
   | 'cadrat-search'

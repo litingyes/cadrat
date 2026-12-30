@@ -6,7 +6,7 @@ import type {
   ShadowWorkerResponse,
   StateDiffProposal,
   WorkerTransport,
-} from './types';
+} from './types.js';
 
 export interface ShadowStateSnapshot<TState> {
   state: TState;
@@ -14,6 +14,12 @@ export interface ShadowStateSnapshot<TState> {
   stateDiffs: StateDiffProposal[];
   pendingDiffs: StateDiffProposal[];
 }
+
+type TimerHandle = unknown;
+const hostTimers = globalThis as unknown as {
+  setTimeout: (cb: () => void, ms: number) => TimerHandle;
+  clearTimeout: (handle: TimerHandle) => void;
+};
 
 export class ShadowStateBus<TState> {
   private state: TState;
@@ -27,6 +33,8 @@ export class ShadowStateBus<TState> {
   private boundEditor: CadratEditor | null = null;
   private requestSeq = 0;
   private latestProcessedSeq = 0;
+  private debounceTimer: TimerHandle | null = null;
+  private lastDiagKey = '';
 
   constructor(
     private readonly projector: ShadowProjector<TState>,
@@ -77,7 +85,11 @@ export class ShadowStateBus<TState> {
     this.stateDiffs = mergedDiffs;
 
     if (this.boundEditor) {
-      this.boundEditor.setDiagnostics(this.diagnostics);
+      const diagKey = this.diagnostics.map((d) => `${d.id}:${d.start}:${d.end}:${d.ruleId}`).join('|');
+      if (diagKey !== this.lastDiagKey) {
+        this.lastDiagKey = diagKey;
+        this.boundEditor.setDiagnostics(this.diagnostics);
+      }
     }
     this.emit();
   }
@@ -102,8 +114,20 @@ export class ShadowStateBus<TState> {
     this.unbindEditor();
     this.boundEditor = editor;
     this.unsubEditor = editor.subscribe((evt) => {
-      if (evt.reason === 'store') {
-        this.analyze(editor.getBlocks());
+      if (evt.reason !== 'store') return;
+      const blocks = editor.getBlocks();
+      if (this.transport && blocks.length > 200) {
+        if (this.debounceTimer !== null) {
+          hostTimers.clearTimeout(this.debounceTimer);
+        }
+        this.debounceTimer = hostTimers.setTimeout(() => {
+          this.debounceTimer = null;
+          if (this.boundEditor) {
+            this.analyze(this.boundEditor.getBlocks());
+          }
+        }, 60);
+      } else {
+        this.analyze(blocks);
       }
     });
     this.analyze(editor.getBlocks());
@@ -111,9 +135,14 @@ export class ShadowStateBus<TState> {
   }
 
   unbindEditor(): void {
+    if (this.debounceTimer !== null) {
+      hostTimers.clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
     this.unsubEditor?.();
     this.unsubEditor = null;
     this.boundEditor = null;
+    this.lastDiagKey = '';
   }
 
   acceptStateDiff(diffId: string): boolean {

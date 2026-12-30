@@ -1,5 +1,5 @@
 import type { BlockId, CadratStore, InlineRun } from '@cadrat/core';
-import type { ParsedBlock } from './types';
+import type { ParsedBlock } from './types.js';
 
 function applyRunMarks(store: CadratStore, blockId: BlockId, baseOffset: number, runs: InlineRun[], origin: string): void {
   let cursor = baseOffset;

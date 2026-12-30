@@ -60,6 +60,28 @@ test('Stage 3 Fiction Workbench end-to-end across engines', async ({ page }) => 
   await page.locator('.cadrat-entity[data-entity="char:linyuan"]').first().hover();
   await expect(page.locator('.wb-tooltip')).toContainText('左肩暗伤');
 
+  // 2.5 One-click Diagnostic Quick-Fix -> Inline Patch Proposal Accept -> clears knowledge leak -> Undo restores it
+  await page.locator('[data-quickfix-rule="fiction/knowledge-leak"]').first().click();
+  await page.locator('.wb-proposal-host .cadrat-proposal-btn.accept').waitFor({ state: 'visible' });
+  await page.locator('.wb-proposal-host .cadrat-proposal-btn.accept').click();
+  await page.waitForFunction(
+    () =>
+      !window.__cadratWorkbench!.editor
+        .getDiagnostics()
+        .some((d) => d.ruleId === 'fiction/knowledge-leak'),
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.evaluate(() => window.__cadratWorkbench!.editor.undo());
+  await page.waitForFunction(
+    () =>
+      window.__cadratWorkbench!.editor
+        .getDiagnostics()
+        .some((d) => d.ruleId === 'fiction/knowledge-leak'),
+    undefined,
+    { timeout: 10_000 },
+  );
+
   // 3. Scene Beat expansion streams multi-block block_patch -> Accept -> single-step Undo
   const beatCountBefore = await page.evaluate(() => window.__cadratWorkbench!.editor.getBlocks().length);
   await page.locator('.wb-beat-btn').first().click();

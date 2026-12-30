@@ -1,6 +1,6 @@
 import type { CadratStore, Diagnostic } from '@cadrat/core';
-import type { CadratProposalStore } from './proposal-store';
-import type { AgentToolCall, Proposal } from './types';
+import type { CadratProposalStore } from './proposal-store.js';
+import type { AgentToolCall, Proposal } from './types.js';
 
 export type AgentToolResult =
   | { kind: 'proposal'; proposal: Proposal }
@@ -71,6 +71,7 @@ export function executeAgentTool(
       ruleId: call.ruleId,
       message: call.message,
       source: call.source ?? 'agent',
+      ...(call.quickFix ? { quickFix: call.quickFix } : {}),
     },
   };
 }

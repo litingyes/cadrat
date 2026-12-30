@@ -1,4 +1,4 @@
-import type { InlineMarkType, InlineMarks, InlineRun } from './types';
+import type { InlineMarkType, InlineMarks, InlineRun } from './types.js';
 
 function cleanMarks(marks?: InlineMarks): InlineMarks | undefined {
   if (!marks) return undefined;

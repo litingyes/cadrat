@@ -1,4 +1,4 @@
-import type { ShadowProjector, ShadowWorkerRequest, ShadowWorkerResponse } from './types';
+import type { ShadowProjector, ShadowWorkerRequest, ShadowWorkerResponse } from './types.js';
 
 export interface WorkerPortLike {
   postMessage(message: unknown): void;

@@ -15,11 +15,11 @@ import {
   getDomOffsetInContainer,
   moveNodePreservingState,
   setCaretInContainer,
-} from './dom-utils';
-import { attachEditContextToBlock } from './edit-context-adapter';
-import { HighlightLayerManager, type HighlightSpan } from './highlight-manager';
-import { renderInlineRuns } from './inline-renderer';
-import { VirtualWindowCalculator } from './virtual-window';
+} from './dom-utils.js';
+import { attachEditContextToBlock } from './edit-context-adapter.js';
+import { HighlightLayerManager, type HighlightSpan } from './highlight-manager.js';
+import { renderInlineRuns } from './inline-renderer.js';
+import { VirtualWindowCalculator } from './virtual-window.js';
 
 interface BlockPoint {
   blockId: BlockId;
@@ -482,6 +482,7 @@ export class CadratDomView {
 
     let orderedCounter = 0;
     let domIndex = 0;
+    const measureIds: BlockId[] = [];
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i]!;
       if (block.type === 'ordered') {
@@ -492,9 +493,11 @@ export class CadratDomView {
       if (!mountIds.has(block.id)) continue;
 
       let entry = this.mounted.get(block.id);
+      let needsMeasure = false;
       if (!entry) {
         entry = this.createBlockRow(block);
         this.mounted.set(block.id, entry);
+        needsMeasure = true;
         if (this.experimentalEditContext) {
           const cleanup = attachEditContextToBlock(entry.editable, block.text, (u) => {
             this.editor.insertText(block.id, u.start, u.end, u.text);
@@ -518,6 +521,7 @@ export class CadratDomView {
         this.updateMarker(entry.marker, block, orderedCounter);
         this.updateCustomChrome(entry.row, block);
         entry.lastTypeKey = typeKey;
+        needsMeasure = true;
       }
 
       // IME Isolation Sandbox: never mutate DOM of actively composing block.
@@ -527,6 +531,7 @@ export class CadratDomView {
           renderInlineRuns(entry.editable, block.runs);
           entry.lastRunsKey = runsKey;
           this.highlights.invalidateBlock(block.id);
+          needsMeasure = true;
         }
       }
 
@@ -537,9 +542,17 @@ export class CadratDomView {
       }
       domIndex++;
       this.highlights.registerBlock(block.id, entry.editable);
-      if (this.virtualWindow) {
+      if (this.virtualWindow && needsMeasure) {
+        measureIds.push(block.id);
+      }
+    }
+
+    if (this.virtualWindow && measureIds.length > 0) {
+      for (const id of measureIds) {
+        const entry = this.mounted.get(id);
+        if (!entry) continue;
         const h = entry.row.getBoundingClientRect().height;
-        if (h > 0) this.virtualWindow.setHeight(block.id, h);
+        if (h > 0) this.virtualWindow.setHeight(id, h);
       }
     }
 

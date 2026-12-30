@@ -7,7 +7,7 @@ import {
   type Proposal,
   type ProposalProvenance,
   type ProposedBlockInput,
-} from './types';
+} from './types.js';
 
 function cloneProposal(p: Proposal): Proposal {
   if (p.kind === 'block_patch') {

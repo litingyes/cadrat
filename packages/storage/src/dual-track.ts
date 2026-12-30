@@ -4,7 +4,7 @@ import {
   parseMarkdownToBlocks,
   serializeBlocksToMarkdown,
 } from '@cadrat/io-markdown';
-import { base64ToBytes, bytesToBase64 } from './base64';
+import { base64ToBytes, bytesToBase64 } from './base64.js';
 
 export interface CadratSidecar<TShadow = unknown> {
   version: 1;

@@ -1,5 +1,5 @@
 import type { CadratStore } from '@cadrat/core';
-import { exportDualTrack, type DualTrackBundle } from './dual-track';
+import { exportDualTrack, type DualTrackBundle } from './dual-track.js';
 
 export interface PersistenceAdapter<TShadow = unknown> {
   load(docId: string): Promise<DualTrackBundle<TShadow> | null>;

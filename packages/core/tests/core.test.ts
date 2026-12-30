@@ -119,6 +119,61 @@ describe('anchored markdown', () => {
     expect(parsed[0]!.attrs.level).toBe(2);
     expect(parsed[1]!.shortId).toBe(toShortId(id2));
   });
+
+  it('reduces payload footprint by >= 50% vs equivalent styled HTML', () => {
+    const blocks = Array.from({ length: 20 }, (_, i) => {
+      const id = `${i}@1001`;
+      const isHeading = i % 5 === 0;
+      const text = isHeading
+        ? `第 ${i / 5 + 1} 节 雨夜追踪`
+        : `林渊按住左肩暗伤，掌心贴着青玉佩，留意城南暗桩的动静。`;
+      return {
+        id,
+        shortId: toShortId(id),
+        index: i,
+        type: (isHeading ? 'heading' : 'paragraph') as 'heading' | 'paragraph',
+        attrs: isHeading ? { level: 2 as const } : {},
+        text,
+        runs: isHeading
+          ? [{ text }]
+          : [
+              { text: '林渊', marks: { bold: true } },
+              { text: '按住左肩暗伤，掌心贴着' },
+              { text: '青玉佩', marks: { entity: 'prop:jade' } },
+              { text: '，留意城南暗桩的动静。' },
+            ],
+        length: text.length,
+      };
+    });
+
+    const anchoredMd = serializeAnchoredMarkdown(blocks);
+    const verboseHtml = blocks
+      .map((b) => {
+        const inner = b.runs
+          .map((r) => {
+            if (r.marks?.bold) return `<strong class="cadrat-mark-bold" data-mark="bold">${r.text}</strong>`;
+            if (r.marks?.entity) {
+              return `<span class="cadrat-entity" data-entity="${r.marks.entity}" data-mark="entity">${r.text}</span>`;
+            }
+            return `<span>${r.text}</span>`;
+          })
+          .join('');
+        const tag = b.type === 'heading' ? 'h2' : 'p';
+        return `<div class="cadrat-block-row" data-block-id="${b.id}" data-block-type="${b.type}" contenteditable="plaintext-only"><${tag} class="cadrat-block-content">${inner}</${tag}></div>`;
+      })
+      .join('\n');
+
+    const reduction = 1 - anchoredMd.length / verboseHtml.length;
+    console.log(
+      '[COMPRESSION-METRICS]',
+      JSON.stringify({
+        anchoredMdChars: anchoredMd.length,
+        verboseHtmlChars: verboseHtml.length,
+        reductionPct: Number((reduction * 100).toFixed(2)),
+      }),
+    );
+    expect(reduction).toBeGreaterThanOrEqual(0.5);
+  });
 });
 
 describe('plugin schema registry', () => {

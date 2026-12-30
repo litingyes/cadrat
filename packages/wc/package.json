@@ -1,11 +1,31 @@
 {
   "name": "@cadrat/wc",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/litingyes/cadrat.git",
+    "directory": "packages/wc"
+  },
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      }
     }
   },
   "dependencies": {
@@ -14,6 +34,7 @@
     "@cadrat/dom": "workspace:*"
   },
   "scripts": {
+    "build": "node ../../scripts/build-packages.mjs wc",
     "typecheck": "tsc --noEmit"
   }
 }

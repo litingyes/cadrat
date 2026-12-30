@@ -1,8 +1,8 @@
-import { serializeAnchoredMarkdown } from './anchored-markdown';
-import { nextGraphemeBoundary, prevGraphemeBoundary } from './grapheme';
-import { hasMarkInRange } from './inline-runs';
-import { detectBlockShortcut } from './markdown-shortcuts';
-import { CadratSchemaRegistry, type CadratPlugin } from './plugins';
+import { serializeAnchoredMarkdown } from './anchored-markdown.js';
+import { nextGraphemeBoundary, prevGraphemeBoundary } from './grapheme.js';
+import { hasMarkInRange } from './inline-runs.js';
+import { detectBlockShortcut } from './markdown-shortcuts.js';
+import { CadratSchemaRegistry, type CadratPlugin } from './plugins.js';
 import type {
   BlockAttrs,
   BlockId,
@@ -13,7 +13,7 @@ import type {
   InlineMarkType,
   SearchMatch,
   StoreChangeEvent,
-} from './types';
+} from './types.js';
 
 export interface CaretTarget {
   blockId: BlockId;
