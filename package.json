@@ -16,6 +16,8 @@
     "test:site:e2e": "pnpm --filter @cadrat/site test:e2e",
     "dev:workbench": "pnpm --filter @cadrat/workbench dev",
     "build:workbench": "pnpm --filter @cadrat/workbench build",
+    "deploy:workbench": "pnpm --filter @cadrat/workbench deploy",
+    "deploy:workbench:dry-run": "pnpm --filter @cadrat/workbench deploy:dry-run",
     "test:workbench:e2e": "pnpm --filter @cadrat/workbench test:e2e",
     "test:unit": "pnpm --filter @cadrat/core test && pnpm --filter @cadrat/crdt-loro test && pnpm --filter @cadrat/ai test && pnpm --filter @cadrat/state test && pnpm --filter @cadrat/io-markdown test && pnpm --filter @cadrat/storage test && pnpm --filter @cadrat/spike test:unit",
     "test:e2e": "pnpm test:spike:e2e && pnpm test:site:e2e && pnpm test:workbench:e2e",

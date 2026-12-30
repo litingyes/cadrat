@@ -28,7 +28,7 @@ cadrat/
 ├── apps/
 │   ├── site/       # Public VitePress v2 docs & interactive demo (Cloudflare Workers Static Assets)
 │   ├── spike/      # Stage 0 technical probe harness (local/CI only)
-│   └── workbench/  # Stage 3 long-form fiction reference workbench (React 19 + Web Worker + IndexedDB)
+│   └── workbench/  # Stage 3 long-form fiction reference workbench (React 19 + Web Worker + IndexedDB, Cloudflare Workers Static Assets)
 └── packages/
     ├── core/        # Runtime-agnostic kernel, CadratStore protocol, plugins, grapheme & Anchored MD
     ├── crdt-loro/   # Loro CRDT adapter & EphemeralStore presence
@@ -62,16 +62,25 @@ pnpm typecheck
 
 ## Deploy to Cloudflare Workers
 
-Only `apps/site` needs to be deployed (using **Cloudflare Workers Static Assets** via `apps/site/wrangler.jsonc`; `apps/spike` is a local/CI probe harness).
+Both `apps/site` (`cadrat`) and `apps/workbench` (`cadrat-workbench`) deploy independently from this monorepo using **Cloudflare Workers Static Assets** (`apps/site/wrangler.jsonc` and `apps/workbench/wrangler.jsonc`). `apps/spike` is a local/CI probe harness and is not deployed.
 
-- **Cloudflare Workers Builds (GitHub auto-deploy)**:
-  - Option 1 — Root directory: `apps/site`, Build command: `pnpm build`, Deploy command: `pnpm exec wrangler deploy`
-  - Option 2 — Root directory: `/` (repo root), Build command: `pnpm build:site`, Deploy command: `pnpm --filter @cadrat/site exec wrangler deploy`
+- **Cloudflare Workers Builds (GitHub auto-deploy)** — create two Workers connected to the same repository:
+
+  | Worker | Root directory | Build command | Deploy command | Build watch paths (Include) |
+  | --- | --- | --- | --- | --- |
+  | `cadrat` | `apps/site` | `pnpm build` | `pnpm exec wrangler deploy` | `apps/site/*`, `packages/*`, `package.json`, `pnpm-lock.yaml` |
+  | `cadrat-workbench` | `apps/workbench` | `pnpm build` | `pnpm exec wrangler deploy` | `apps/workbench/*`, `packages/*`, `package.json`, `pnpm-lock.yaml` |
+
+  (Alternatively, keep Root directory as `/` and use `pnpm build:site` / `pnpm --filter @cadrat/site exec wrangler deploy` and `pnpm build:workbench` / `pnpm --filter @cadrat/workbench exec wrangler deploy`.)
+
 - **Local CLI**:
 
 ```bash
 pnpm deploy:site:dry-run
 pnpm deploy:site
+
+pnpm deploy:workbench:dry-run
+pnpm deploy:workbench
 ```
 
 ## License

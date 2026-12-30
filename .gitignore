@@ -25,3 +25,4 @@ coverage/
 # Environment & secrets
 .env
 .env.*
+.dev.vars*
