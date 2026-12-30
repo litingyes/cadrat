@@ -1,0 +1,233 @@
+.cadrat-surface {
+  --cadrat-text: #1c2430;
+  --cadrat-muted: #64748b;
+  --cadrat-accent: #1d4ed8;
+  --cadrat-border: #d8dee6;
+  --cadrat-code-bg: #f1f5f9;
+  --cadrat-entity-bg: #eef2ff;
+  --cadrat-entity-fg: #3730a3;
+  --cadrat-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  color: var(--cadrat-text);
+  line-height: 1.7;
+  outline: none;
+}
+
+.cadrat-surface.cadrat-virtual-selecting {
+  caret-color: transparent;
+}
+
+.cadrat-block-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.cadrat-block-row:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+/* Applied strictly to blocks below the initial fold (index >= 20) */
+.cadrat-block-row.cadrat-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 48px;
+}
+
+.cadrat-marker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cadrat-muted);
+  font-size: 0.85em;
+  user-select: none;
+  min-width: 8px;
+}
+
+.cadrat-anchor-id {
+  font-family: var(--cadrat-mono);
+  font-size: 0.72rem;
+  opacity: 0.65;
+}
+
+.cadrat-task-checkbox {
+  cursor: pointer;
+  accent-color: var(--cadrat-accent);
+}
+
+.cadrat-editable {
+  outline: none;
+  min-height: 1.6em;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cadrat-editable:focus {
+  box-shadow: inset 0 -1px 0 var(--cadrat-accent);
+}
+
+.cadrat-editable[data-type="heading"][data-level="1"] {
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.cadrat-editable[data-type="heading"][data-level="2"] {
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.cadrat-editable[data-type="heading"][data-level="3"] {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.cadrat-block-row[data-type="quote"] .cadrat-editable {
+  border-left: 3px solid var(--cadrat-border);
+  padding-left: 12px;
+  color: var(--cadrat-muted);
+}
+
+.cadrat-block-row[data-type="code"] .cadrat-editable {
+  font-family: var(--cadrat-mono);
+  background: var(--cadrat-code-bg);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.88em;
+}
+
+.cadrat-editable code {
+  font-family: var(--cadrat-mono);
+  background: var(--cadrat-code-bg);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+.cadrat-entity {
+  background: var(--cadrat-entity-bg);
+  color: var(--cadrat-entity-fg);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.cadrat-link {
+  color: var(--cadrat-accent);
+  text-decoration: underline;
+}
+
+/* CSS Custom Highlight API layers (WCAG AA + non-color cues) */
+::highlight(cadrat-search) {
+  background-color: #fef08a;
+  color: #1c1917;
+}
+
+::highlight(cadrat-lint-warn) {
+  background-color: #ffedd5;
+  color: #7c2d12;
+  text-decoration: underline wavy #c2410c;
+  text-decoration-thickness: 1.5px;
+}
+
+::highlight(cadrat-lint-error) {
+  background-color: #fee2e2;
+  color: #7f1d1d;
+  text-decoration: underline wavy #b91c1c;
+  text-decoration-thickness: 1.5px;
+}
+
+::highlight(cadrat-remote-sel) {
+  background-color: #ddd6fe;
+  color: #2e1065;
+  text-decoration: underline dotted #6d28d9;
+}
+
+::highlight(cadrat-ai-diff-del) {
+  background-color: #fecaca;
+  color: #7f1d1d;
+  text-decoration: line-through #991b1b;
+}
+
+::highlight(cadrat-selection) {
+  background-color: #1d4ed8;
+  color: #ffffff;
+}
+
+/* Isolated AI Proposal Review Widgets (rendered outside .cadrat-surface) */
+.cadrat-proposal-card {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  font-size: 0.85rem;
+}
+
+.cadrat-proposal-card.is-conflict {
+  border-color: #f3b5b5;
+  background: #fef2f2;
+}
+
+.cadrat-proposal-meta {
+  font-size: 0.78rem;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.cadrat-status-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.cadrat-status-pill.streaming { background: #dbeafe; color: #1d4ed8; }
+.cadrat-status-pill.ready { background: #d1fae5; color: #065f46; }
+.cadrat-status-pill.conflict { background: #fee2e2; color: #991b1b; }
+
+.cadrat-proposal-preview {
+  background: #ffffff;
+  border: 1px solid #d8dee6;
+  border-radius: 6px;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  margin-bottom: 8px;
+  color: #1c2430;
+}
+
+.cadrat-proposal-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cadrat-proposal-btn {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  background: #ffffff;
+  color: #1c2430;
+}
+
+.cadrat-proposal-btn.accept {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.cadrat-proposal-btn.reject {
+  color: #b91c1c;
+  border-color: #f3b5b5;
+  background: #feecec;
+}
+
+.cadrat-proposal-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

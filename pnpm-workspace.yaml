@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+allowBuilds:
+  "@swc/core": true
+  esbuild: true
+minimumReleaseAgeExclude:
+  - loro-crdt@1.21.4

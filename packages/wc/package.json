@@ -1,0 +1,19 @@
+{
+  "name": "@cadrat/wc",
+  "version": "0.1.0-alpha.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@cadrat/ai": "workspace:*",
+    "@cadrat/core": "workspace:*",
+    "@cadrat/dom": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

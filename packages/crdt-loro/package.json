@@ -1,0 +1,19 @@
+{
+  "name": "@cadrat/crdt-loro",
+  "version": "0.1.0-alpha.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@cadrat/core": "workspace:*",
+    "loro-crdt": "^1.21.4"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

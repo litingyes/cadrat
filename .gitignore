@@ -1,0 +1,26 @@
+# Private internal design docs and spike reports (kept local, never published)
+docs/
+
+# Dependencies & package manager caches
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.vitepress/cache/
+.vitepress/dist/
+
+# Test & Playwright outputs
+test-results/
+playwright-report/
+coverage/
+
+# OS & editor files
+.DS_Store
+*.log
+*.local
+
+# Environment & secrets
+.env
+.env.*

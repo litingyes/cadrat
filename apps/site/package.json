@@ -1,0 +1,28 @@
+{
+  "name": "@cadrat/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@cadrat/ai": "workspace:*",
+    "@cadrat/core": "workspace:*",
+    "@cadrat/crdt-loro": "workspace:*",
+    "@cadrat/dom": "workspace:*",
+    "@cadrat/io-markdown": "workspace:*",
+    "@cadrat/state": "workspace:*",
+    "@cadrat/wc": "workspace:*",
+    "loro-crdt": "^1.21.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "vite-plugin-wasm": "^3.6.0",
+    "vitepress": "2.0.0-alpha.21",
+    "vue": "^3.5.43"
+  }
+}

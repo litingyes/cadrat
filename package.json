@@ -1,0 +1,25 @@
+{
+  "name": "cadrat-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "scripts": {
+    "check:purity": "node scripts/check-purity.mjs",
+    "dev:spike": "pnpm --filter @cadrat/spike dev",
+    "build:spike": "pnpm --filter @cadrat/spike build",
+    "test:spike:unit": "pnpm --filter @cadrat/spike test:unit",
+    "test:spike:e2e": "pnpm --filter @cadrat/spike test:e2e",
+    "dev:site": "pnpm --filter @cadrat/site dev",
+    "build:site": "pnpm --filter @cadrat/site build",
+    "test:site:e2e": "pnpm --filter @cadrat/site test:e2e",
+    "test:unit": "pnpm --filter @cadrat/core test && pnpm --filter @cadrat/crdt-loro test && pnpm --filter @cadrat/ai test && pnpm --filter @cadrat/state test && pnpm --filter @cadrat/io-markdown test && pnpm --filter @cadrat/spike test:unit",
+    "test:e2e": "pnpm test:spike:e2e && pnpm test:site:e2e",
+    "typecheck": "pnpm -r typecheck",
+    "verify": "pnpm check:purity && pnpm typecheck && pnpm test:unit && pnpm build:spike && pnpm build:site"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

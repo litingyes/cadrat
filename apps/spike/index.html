@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cadrat Stage 0 Technical Spike</title>
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="header-inner">
+        <div>
+          <h1>Cadrat Stage 0 Technical Spike</h1>
+          <p class="subtitle">
+            Loro CRDT · <code>plaintext-only</code> + <code>beforeinput</code> · CSS Custom Highlight API · AI Proposal Rebase
+          </p>
+        </div>
+        <div id="capability-badges" class="badges"></div>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Stage 0 probes">
+        <button role="tab" id="tab-probe1" aria-controls="panel-probe1" aria-selected="true" data-probe="probe1">
+          1. Cross-Block Selection
+        </button>
+        <button role="tab" id="tab-probe2" aria-controls="panel-probe2" aria-selected="false" data-probe="probe2">
+          2. CJK IME + CRDT
+        </button>
+        <button role="tab" id="tab-probe3" aria-controls="panel-probe3" aria-selected="false" data-probe="probe3">
+          3. Highlight Stress (1,000 blocks)
+        </button>
+        <button role="tab" id="tab-probe4" aria-controls="panel-probe4" aria-selected="false" data-probe="probe4">
+          4. AI Proposal &amp; Rebase
+        </button>
+      </nav>
+    </header>
+
+    <main class="app-main">
+      <section role="tabpanel" id="panel-probe1" aria-labelledby="tab-probe1" class="probe-panel active"></section>
+      <section role="tabpanel" id="panel-probe2" aria-labelledby="tab-probe2" aria-hidden="true" class="probe-panel" hidden></section>
+      <section role="tabpanel" id="panel-probe3" aria-labelledby="tab-probe3" aria-hidden="true" class="probe-panel" hidden></section>
+      <section role="tabpanel" id="panel-probe4" aria-labelledby="tab-probe4" aria-hidden="true" class="probe-panel" hidden></section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
