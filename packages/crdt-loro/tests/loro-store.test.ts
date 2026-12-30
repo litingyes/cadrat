@@ -1,4 +1,4 @@
-import { applyAnchoredPatch, CadratEditor } from '@cadrat/core';
+import { applyAnchoredPatch, CadratEditor, calloutPlugin, sceneBeatPlugin } from '@cadrat/core';
 import { describe, expect, it } from 'vitest';
 import { LoroCadratStore, LoroPresenceStore } from '../src/index';
 
@@ -233,5 +233,27 @@ describe('LoroCadratStore + CadratEditor', () => {
     unsub();
     pA.destroy();
     pB.destroy();
+  });
+
+  it('persists and syncs custom plugin block types and runs plugin commands', () => {
+    const storeA = new LoroCadratStore({ peerId: 30n });
+    const storeB = new LoroCadratStore({ peerId: 31n });
+    const editor = new CadratEditor(storeA, { plugins: [calloutPlugin, sceneBeatPlugin] });
+
+    const bCallout = storeA.createBlock(':::');
+    editor.insertText(bCallout, 3, 3, ' ');
+    editor.insertText(bCallout, 0, 0, '注意伏笔');
+    editor.runCommand('setCalloutTone', bCallout, 'warning');
+
+    const bBeat = storeA.createBlock('@@');
+    editor.insertText(bBeat, 2, 2, ' ');
+    editor.insertText(bBeat, 0, 0, '雨夜试探，发现铁匣裂痕');
+    expect(editor.runCommand('toggleBeatExpanded', bBeat)).toBe(true);
+
+    storeB.importUpdate(storeA.exportSnapshot());
+    expect(storeB.getBlock(bCallout)?.type).toBe('callout');
+    expect(storeB.getBlock(bCallout)?.attrs.tone).toBe('warning');
+    expect(storeB.getBlock(bBeat)?.type).toBe('scene-beat');
+    expect(storeB.getBlock(bBeat)?.attrs.expanded).toBe(true);
   });
 });

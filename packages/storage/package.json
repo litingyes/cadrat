@@ -1,0 +1,22 @@
+{
+  "name": "@cadrat/storage",
+  "version": "0.1.0-alpha.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@cadrat/core": "workspace:*",
+    "@cadrat/io-markdown": "workspace:*"
+  },
+  "devDependencies": {
+    "@cadrat/crdt-loro": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

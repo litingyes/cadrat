@@ -26,9 +26,19 @@ Progressive enhancements include `Element.prototype.moveBefore()` (with `insertB
 ```text
 cadrat/
 ├── apps/
-│   ├── spike/    # Stage 0 technical probe harness (selection, IME+CRDT, highlights, AI rebase)
-│   └── site/     # Public VitePress documentation and interactive CRDT demo
-└── packages/     # Future kernel packages (@cadrat/core, crdt-loro, dom, ai, state, wc, react)
+│   ├── site/       # Public VitePress v2 docs & interactive demo (Cloudflare Workers Static Assets)
+│   ├── spike/      # Stage 0 technical probe harness (local/CI only)
+│   └── workbench/  # Stage 3 long-form fiction reference workbench (React 19 + Web Worker + IndexedDB)
+└── packages/
+    ├── core/        # Runtime-agnostic kernel, CadratStore protocol, plugins, grapheme & Anchored MD
+    ├── crdt-loro/   # Loro CRDT adapter & EphemeralStore presence
+    ├── ai/          # Isolated Proposal store, context extraction & Agent tool execution
+    ├── state/       # ShadowStateBus, Worker protocol & FictionBible continuity projector
+    ├── io-markdown/ # Sanitized clipboard HTML tokenizer, GFM Markdown I/O & atomic paste
+    ├── storage/     # Dual-track .md + .cadrat/ sidecar & IndexedDB persistence
+    ├── dom/         # plaintext-only view, Highlight API manager, virtual windowing & EditContext adapter
+    ├── wc/          # Light DOM <cadrat-editor> Web Component
+    └── react/       # Thin React 18/19 hooks & view wrapper
 ```
 
 ## Development

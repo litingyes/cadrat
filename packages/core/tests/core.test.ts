@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CadratEditor,
+  CadratSchemaRegistry,
+  calloutPlugin,
   clampToGraphemeBoundary,
   detectBlockShortcut,
   hasMarkInRange,
@@ -7,6 +10,7 @@ import {
   normalizeRuns,
   parseAnchoredMarkdown,
   prevGraphemeBoundary,
+  sceneBeatPlugin,
   serializeAnchoredMarkdown,
   splitGraphemes,
   toShortId,
@@ -114,5 +118,29 @@ describe('anchored markdown', () => {
     expect(parsed[0]!.type).toBe('heading');
     expect(parsed[0]!.attrs.level).toBe(2);
     expect(parsed[1]!.shortId).toBe(toShortId(id2));
+  });
+});
+
+describe('plugin schema registry', () => {
+  it('registers custom block plugins, matches shortcuts, and runs commands', () => {
+    const registry = new CadratSchemaRegistry();
+    registry.registerPlugin(calloutPlugin);
+    registry.registerPlugin(sceneBeatPlugin);
+
+    expect(registry.getBlockSchema('callout')?.defaultAttrs?.tone).toBe('info');
+    expect(registry.matchShortcut('::: ')).toEqual({
+      type: 'callout',
+      attrs: { tone: 'info' },
+      prefixLength: 4,
+    });
+    expect(registry.matchShortcut('@@ ')).toEqual({
+      type: 'scene-beat',
+      attrs: { expanded: false },
+      prefixLength: 3,
+    });
+    expect(registry.listPlugins()).toEqual(['cadrat/callout', 'cadrat/scene-beat']);
+
+    // Reference CadratEditor type check
+    expect(typeof CadratEditor).toBe('function');
   });
 });

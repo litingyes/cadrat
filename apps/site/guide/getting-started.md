@@ -2,17 +2,19 @@
 
 **Cadrat** (named after the metal spacing quad in movable type) is an in-development, framework-agnostic block editor kernel designed for human-in-the-loop AI editing and real-time collaboration.
 
-> **Project status**: Cadrat has passed **Gate 0** and **Stage 1 (`v0.1`)**, and is completing **Stage 2 (`v0.5`)** across Chromium, Firefox, and WebKit.
+> **Project status**: Cadrat has completed **Gate 0**, **Stage 1 (`v0.1`)**, **Stage 2 (`v0.5`)**, and **Stage 3 (`v1.0` reference workbench & local-first persistence)**, verified across Chromium, Firefox, and WebKit.
 
 ## Packages
 
-- `@cadrat/core`: Runtime-agnostic block editor kernel (zero DOM, zero framework, zero CRDT vendor deps) with `CadratStore` protocol, `Intl.Segmenter` grapheme navigation, Markdown shortcuts, and Anchored Markdown serialization/patching.
-- `@cadrat/crdt-loro`: Loro CRDT (`loro-crdt`) adapter featuring Movable Tree blocks, Peritext-style inline marks, stable base64 cursor anchors, `UndoManager`, and `EphemeralStore` presence (`LoroPresenceStore`).
+- `@cadrat/core`: Runtime-agnostic block editor kernel (zero DOM, zero framework, zero CRDT vendor deps) with `CadratStore` protocol, plugin schema registry (`calloutPlugin`, `sceneBeatPlugin`), `Intl.Segmenter` grapheme navigation, Markdown shortcuts, and Anchored Markdown serialization/patching.
+- `@cadrat/crdt-loro`: Loro CRDT (`loro-crdt`) adapter featuring Movable Tree blocks (including custom plugin block types), Peritext-style inline marks, stable base64 cursor anchors, `UndoManager`, and `EphemeralStore` presence (`LoroPresenceStore`).
 - `@cadrat/ai`: Isolated streaming Proposal store (`inline_ghost`, `inline_patch`, `block_patch`), optimistic rebase & conflict detection, heading-breadcrumb context extraction, and Agent tool execution.
 - `@cadrat/state`: Runtime-agnostic `ShadowStateBus`, Worker transport protocol, and fiction continuity projector (`FictionBible` reverse diagnostics + forward `StateDiffProposal` extraction).
 - `@cadrat/io-markdown`: Pure-TS sanitized HTML clipboard parser (zero `DOMParser`/`innerHTML`), GFM Markdown bidirectional I/O, and atomic multi-block paste.
-- `@cadrat/dom`: Native Web standards view (`contenteditable="plaintext-only"` + `beforeinput`, IME composition sandbox, hybrid cross-block selection, `CSS Custom Highlight API` manager, `moveBefore()` progressive enhancement, remote presence, proposal review cards, headless slash/selection hooks).
+- `@cadrat/storage`: Dual-track `.md` + `.cadrat/` sidecar serialization, external Markdown drift detection, and Local-First IndexedDB persistence (`attachAutoSave`).
+- `@cadrat/dom`: Native Web standards view (`contenteditable="plaintext-only"` + `beforeinput`, IME composition sandbox, hybrid cross-block selection, `CSS Custom Highlight API` manager, `moveBefore()` progressive enhancement, virtual windowing for 50k+ char docs, experimental `EditContext` adapter, per-block plugin error boundaries).
 - `@cadrat/wc` & `@cadrat/react`: Thin `<cadrat-editor>` Light DOM custom element (with `connectedMoveCallback`) and React 18/19 adapter (`useCadratEditor`, `CadratEditorView`).
+- `apps/workbench`: Reference three-pane long-form fiction writing workbench combining a real Web Worker `ShadowStateBus`, entity hover inspector, `scene-beat` AI expansion, IndexedDB persistence, and 1,500-block virtual scrolling.
 
 ## Browser Baseline
 

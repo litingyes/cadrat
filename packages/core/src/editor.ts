@@ -2,6 +2,7 @@ import { serializeAnchoredMarkdown } from './anchored-markdown';
 import { nextGraphemeBoundary, prevGraphemeBoundary } from './grapheme';
 import { hasMarkInRange } from './inline-runs';
 import { detectBlockShortcut } from './markdown-shortcuts';
+import { CadratSchemaRegistry, type CadratPlugin } from './plugins';
 import type {
   BlockAttrs,
   BlockId,
@@ -24,16 +25,29 @@ export interface EditorChangeEvent {
   storeEvent?: StoreChangeEvent;
 }
 
+export interface CadratEditorOptions {
+  plugins?: CadratPlugin[];
+}
+
 export class CadratEditor {
+  readonly schema: CadratSchemaRegistry;
   private searchQuery = '';
   private diagnostics: Diagnostic[] = [];
   private readonly listeners = new Set<(event: EditorChangeEvent) => void>();
   private readonly unsubscribeStore: () => void;
 
-  constructor(readonly store: CadratStore) {
+  constructor(readonly store: CadratStore, options: CadratEditorOptions = {}) {
+    this.schema = new CadratSchemaRegistry();
+    for (const plugin of options.plugins ?? []) {
+      this.schema.registerPlugin(plugin);
+    }
     this.unsubscribeStore = store.subscribe((storeEvent) => {
       this.emit({ reason: 'store', storeEvent });
     });
+  }
+
+  runCommand(name: string, ...args: unknown[]): unknown {
+    return this.schema.runCommand(name, this, ...args);
   }
 
   destroy(): void {
@@ -76,11 +90,11 @@ export class CadratEditor {
 
     let caretOffset = s + text.length;
 
-    // Detect block-level Markdown shortcut when inserting a trailing space in a paragraph.
+    // Detect block-level Markdown or plugin shortcuts when inserting a trailing space in a paragraph.
     if (text === ' ' && block.type === 'paragraph') {
       const updatedText = this.store.getText(blockId);
       const beforeCaret = updatedText.slice(0, caretOffset);
-      const shortcut = detectBlockShortcut(beforeCaret);
+      const shortcut = detectBlockShortcut(beforeCaret) ?? this.schema.matchShortcut(beforeCaret);
       if (shortcut) {
         this.store.deleteText(blockId, 0, shortcut.prefixLength, false, 'markdown-shortcut');
         this.store.setBlockType(blockId, shortcut.type, shortcut.attrs, false, 'markdown-shortcut');

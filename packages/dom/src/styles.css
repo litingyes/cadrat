@@ -231,3 +231,53 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Custom plugin blocks (callout & scene-beat) */
+.cadrat-block-row[data-type="callout"] {
+  background: #f0f9ff;
+  border-left: 3px solid #0284c7;
+  padding: 6px 10px;
+}
+
+.cadrat-callout-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.cadrat-block-row[data-type="scene-beat"] {
+  background: #faf5ff;
+  border: 1px dashed #a855f7;
+  padding: 6px 10px;
+}
+
+.cadrat-beat-badge {
+  font-family: var(--cadrat-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #7e22ce;
+  background: #f3e8ff;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.cadrat-custom-slot {
+  grid-column: 2;
+  margin-top: 4px;
+}
+
+.cadrat-plugin-error {
+  display: inline-block;
+  font-size: 0.75rem;
+  color: #991b1b;
+  background: #fee2e2;
+  border-radius: 4px;
+  padding: 2px 6px;
+}

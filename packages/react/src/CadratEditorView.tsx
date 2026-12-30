@@ -3,9 +3,11 @@ import type { CadratProposalStore } from '@cadrat/ai';
 import type { CadratEditor } from '@cadrat/core';
 import {
   CadratDomView,
+  type CustomBlockRenderer,
   type RemoteCursorRange,
   type SelectionRectContext,
   type SlashTriggerContext,
+  type VirtualScrollOptions,
 } from '@cadrat/dom';
 
 export interface CadratEditorViewProps {
@@ -13,6 +15,9 @@ export interface CadratEditorViewProps {
   proposals?: CadratProposalStore | null;
   proposalContainer?: HTMLElement | null;
   remotePresences?: RemoteCursorRange[];
+  customBlockRenderers?: Record<string, CustomBlockRenderer>;
+  virtualScroll?: VirtualScrollOptions;
+  experimentalEditContext?: boolean;
   showAnchorLabels?: boolean;
   eagerBlockCount?: number;
   className?: string;
@@ -26,6 +31,9 @@ export function CadratEditorView({
   proposals = null,
   proposalContainer = null,
   remotePresences = [],
+  customBlockRenderers,
+  virtualScroll,
+  experimentalEditContext = false,
   showAnchorLabels = false,
   eagerBlockCount = 20,
   className,
@@ -43,6 +51,9 @@ export function CadratEditorView({
       eagerBlockCount,
       showAnchorLabels,
       proposalContainer: proposalContainer ?? undefined,
+      customBlockRenderers,
+      virtualScroll,
+      experimentalEditContext,
       onSlashTrigger,
       onSelectionChange,
     });
@@ -53,7 +64,7 @@ export function CadratEditorView({
       view.destroy();
       viewRef.current = null;
     };
-  }, [editor, eagerBlockCount, showAnchorLabels]);
+  }, [editor, eagerBlockCount, showAnchorLabels, virtualScroll?.container, experimentalEditContext]);
 
   useEffect(() => {
     viewRef.current?.setHooks({ onSlashTrigger, onSelectionChange });

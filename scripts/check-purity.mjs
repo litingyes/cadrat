@@ -152,6 +152,20 @@ for (const file of walkTsFiles('packages/wc/src')) {
   ]);
 }
 
+// 8. @cadrat/storage: zero React/Vue/Loro
+const storagePkg = readJson('packages/storage/package.json');
+for (const dep of Object.keys(storagePkg.dependencies ?? {})) {
+  if (/^(loro-crdt|react|react-dom|vue)/.test(dep)) {
+    fail(`packages/storage/package.json: forbidden runtime dependency "${dep}"`);
+  }
+}
+for (const file of walkTsFiles('packages/storage/src')) {
+  stripCommentsAndCheck(file, [
+    { label: 'forbidden package import', regex: /from\s+['"](loro-crdt|react|react-dom|vue)(\/[^'"]*)?['"]/ },
+    { label: 'Node Buffer or btoa', regex: /(?<![A-Za-z0-9_])Buffer(?![A-Za-z0-9_])|\bbtoa\b|\batob\b/ },
+  ]);
+}
+
 if (errors.length > 0) {
   console.error('Purity check FAILED:\n' + errors.map((e) => `  - ${e}`).join('\n'));
   process.exit(1);

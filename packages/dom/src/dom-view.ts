@@ -16,8 +16,10 @@ import {
   moveNodePreservingState,
   setCaretInContainer,
 } from './dom-utils';
+import { attachEditContextToBlock } from './edit-context-adapter';
 import { HighlightLayerManager, type HighlightSpan } from './highlight-manager';
 import { renderInlineRuns } from './inline-renderer';
+import { VirtualWindowCalculator } from './virtual-window';
 
 interface BlockPoint {
   blockId: BlockId;
@@ -58,12 +60,29 @@ export interface SelectionRectContext extends CadratDomSelection {
   rect: DOMRect | null;
 }
 
+export type CustomBlockRenderer = (
+  block: BlockNode,
+  host: HTMLElement,
+  editor: CadratEditor,
+) => void;
+
+export interface VirtualScrollOptions {
+  container: HTMLElement;
+  estimatedRowHeight?: number;
+  overscan?: number;
+}
+
 export interface CadratDomViewOptions {
   /** Number of initial blocks rendered eagerly before applying content-visibility: auto. */
   eagerBlockCount?: number;
   showAnchorLabels?: boolean;
   /** Optional sibling container outside .cadrat-surface for AI Proposal review cards. */
   proposalContainer?: HTMLElement;
+  customBlockRenderers?: Record<string, CustomBlockRenderer>;
+  /** Opt-in virtual windowing for 50,000+ character documents. */
+  virtualScroll?: VirtualScrollOptions;
+  /** Opt-in Chromium EditContext experimental input adapter. */
+  experimentalEditContext?: boolean;
   onSlashTrigger?: (ctx: SlashTriggerContext | null) => void;
   onSelectionChange?: (ctx: SelectionRectContext | null) => void;
 }
@@ -81,6 +100,13 @@ export class CadratDomView {
   private proposalStore: CadratProposalStore | null = null;
   private unsubProposals: (() => void) | null = null;
   private remotePresences: RemoteCursorRange[] = [];
+  private readonly customBlockRenderers: Record<string, CustomBlockRenderer>;
+  private readonly virtualScrollContainer: HTMLElement | null;
+  private readonly virtualWindow: VirtualWindowCalculator | null;
+  private readonly experimentalEditContext: boolean;
+  private readonly editContextCleanups = new Map<BlockId, () => void>();
+  private scrollRafPending = false;
+  private readonly onScrollBound: (() => void) | null;
   private onSlashTrigger?: (ctx: SlashTriggerContext | null) => void;
   private onSelectionChange?: (ctx: SelectionRectContext | null) => void;
 
@@ -105,6 +131,15 @@ export class CadratDomView {
     this.eagerBlockCount = options.eagerBlockCount ?? 20;
     this.showAnchorLabels = options.showAnchorLabels ?? false;
     this.proposalContainer = options.proposalContainer ?? null;
+    this.customBlockRenderers = options.customBlockRenderers ?? {};
+    this.virtualScrollContainer = options.virtualScroll?.container ?? null;
+    this.virtualWindow = options.virtualScroll
+      ? new VirtualWindowCalculator(
+          options.virtualScroll.estimatedRowHeight ?? 44,
+          options.virtualScroll.overscan ?? 10,
+        )
+      : null;
+    this.experimentalEditContext = Boolean(options.experimentalEditContext);
     this.onSlashTrigger = options.onSlashTrigger;
     this.onSelectionChange = options.onSelectionChange;
 
@@ -114,7 +149,22 @@ export class CadratDomView {
     this.surface.setAttribute('aria-label', 'Cadrat document editor');
     container.replaceChildren(this.surface);
 
-    this.highlights = new HighlightLayerManager(null);
+    this.highlights = new HighlightLayerManager(this.virtualScrollContainer);
+
+    if (this.virtualScrollContainer) {
+      this.onScrollBound = () => {
+        if (this.scrollRafPending) return;
+        this.scrollRafPending = true;
+        requestAnimationFrame(() => {
+          this.scrollRafPending = false;
+          this.reconcile();
+          this.syncDecorations();
+        });
+      };
+      this.virtualScrollContainer.addEventListener('scroll', this.onScrollBound, { passive: true });
+    } else {
+      this.onScrollBound = null;
+    }
 
     this.onPointerMoveBound = this.handlePointerMove.bind(this);
     this.onPointerUpBound = this.handlePointerUp.bind(this);
@@ -149,6 +199,13 @@ export class CadratDomView {
     this.unsubEditor();
     this.unsubProposals?.();
     this.unsubProposals = null;
+    if (this.virtualScrollContainer && this.onScrollBound) {
+      this.virtualScrollContainer.removeEventListener('scroll', this.onScrollBound);
+    }
+    for (const cleanup of this.editContextCleanups.values()) {
+      cleanup();
+    }
+    this.editContextCleanups.clear();
     document.removeEventListener('selectionchange', this.onSelectionChangeBound);
     window.removeEventListener('pointermove', this.onPointerMoveBound);
     window.removeEventListener('pointerup', this.onPointerUpBound);
@@ -156,6 +213,10 @@ export class CadratDomView {
     this.highlights.destroy();
     this.mounted.clear();
     this.surface.remove();
+  }
+
+  getMountedBlockCount(): number {
+    return this.mounted.size;
   }
 
   setHooks(hooks: {
@@ -383,8 +444,36 @@ export class CadratDomView {
     const blocks = this.editor.getBlocks();
     const aliveIds = new Set<BlockId>(blocks.map((b) => b.id));
 
+    let windowStart = 0;
+    let windowEnd = blocks.length - 1;
+    if (this.virtualWindow && this.virtualScrollContainer) {
+      this.virtualWindow.prune(aliveIds);
+      const win = this.virtualWindow.compute(
+        blocks.map((b) => b.id),
+        this.virtualScrollContainer.scrollTop,
+        this.virtualScrollContainer.clientHeight || 600,
+      );
+      windowStart = win.startIdx;
+      windowEnd = win.endIdx;
+      this.surface.style.paddingTop = `${win.paddingTop}px`;
+      this.surface.style.paddingBottom = `${win.paddingBottom}px`;
+    } else {
+      this.surface.style.paddingTop = '';
+      this.surface.style.paddingBottom = '';
+    }
+
+    const mountIds = new Set<BlockId>();
+    for (let i = windowStart; i <= windowEnd; i++) {
+      if (blocks[i]) mountIds.add(blocks[i]!.id);
+    }
+    if (this.composingBlockId && aliveIds.has(this.composingBlockId)) {
+      mountIds.add(this.composingBlockId);
+    }
+
     for (const [id, entry] of this.mounted) {
-      if (!aliveIds.has(id)) {
+      if (!mountIds.has(id)) {
+        this.editContextCleanups.get(id)?.();
+        this.editContextCleanups.delete(id);
         this.highlights.unregisterBlock(id);
         entry.row.remove();
         this.mounted.delete(id);
@@ -392,6 +481,7 @@ export class CadratDomView {
     }
 
     let orderedCounter = 0;
+    let domIndex = 0;
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i]!;
       if (block.type === 'ordered') {
@@ -399,15 +489,22 @@ export class CadratDomView {
       } else {
         orderedCounter = 0;
       }
+      if (!mountIds.has(block.id)) continue;
 
       let entry = this.mounted.get(block.id);
       if (!entry) {
         entry = this.createBlockRow(block);
         this.mounted.set(block.id, entry);
+        if (this.experimentalEditContext) {
+          const cleanup = attachEditContextToBlock(entry.editable, block.text, (u) => {
+            this.editor.insertText(block.id, u.start, u.end, u.text);
+          });
+          if (cleanup) this.editContextCleanups.set(block.id, cleanup);
+        }
       }
 
-      // Only apply content-visibility: auto strictly below the initial fold.
-      entry.row.classList.toggle('cadrat-deferred', i >= this.eagerBlockCount);
+      // Only apply content-visibility: auto strictly below the initial fold when not windowed.
+      entry.row.classList.toggle('cadrat-deferred', !this.virtualWindow && i >= this.eagerBlockCount);
       entry.row.dataset.type = block.type;
       if (block.type === 'heading') {
         entry.editable.dataset.level = String(block.attrs.level ?? 1);
@@ -416,9 +513,10 @@ export class CadratDomView {
       }
       entry.editable.dataset.type = block.type;
 
-      const typeKey = `${block.type}:${block.attrs.level ?? ''}:${block.attrs.checked ? 1 : 0}:${orderedCounter}:${this.showAnchorLabels ? block.shortId : ''}`;
+      const typeKey = `${block.type}:${JSON.stringify(block.attrs)}:${orderedCounter}:${this.showAnchorLabels ? block.shortId : ''}`;
       if (entry.lastTypeKey !== typeKey) {
         this.updateMarker(entry.marker, block, orderedCounter);
+        this.updateCustomChrome(entry.row, block);
         entry.lastTypeKey = typeKey;
       }
 
@@ -433,11 +531,16 @@ export class CadratDomView {
       }
 
       // Reposition row using moveBefore() when connected & supported (fallback: insertBefore).
-      const refNode = this.surface.children[i] ?? null;
+      const refNode = this.surface.children[domIndex] ?? null;
       if (entry.row !== refNode) {
         moveNodePreservingState(this.surface, entry.row, refNode);
       }
+      domIndex++;
       this.highlights.registerBlock(block.id, entry.editable);
+      if (this.virtualWindow) {
+        const h = entry.row.getBoundingClientRect().height;
+        if (h > 0) this.virtualWindow.setHeight(block.id, h);
+      }
     }
 
     if (this.virtualSel) {
@@ -494,8 +597,45 @@ export class CadratDomView {
         this.editor.toggleTaskChecked(block.id);
       });
       children.push(cb);
+    } else if (block.type === 'callout') {
+      const badge = document.createElement('span');
+      badge.className = 'cadrat-callout-badge';
+      badge.textContent = block.attrs.tone === 'warning' ? '!' : 'i';
+      children.push(badge);
+    } else if (block.type === 'scene-beat') {
+      const beat = document.createElement('span');
+      beat.className = 'cadrat-beat-badge';
+      beat.textContent = 'BEAT';
+      children.push(beat);
     }
     marker.replaceChildren(...children);
+  }
+
+  private updateCustomChrome(row: HTMLElement, block: BlockNode): void {
+    const existing = row.querySelector<HTMLElement>('.cadrat-custom-slot');
+    const renderer = this.customBlockRenderers[block.type];
+    if (!renderer) {
+      existing?.remove();
+      return;
+    }
+    const slot = existing ?? document.createElement('div');
+    slot.className = 'cadrat-custom-slot';
+    slot.setAttribute('contenteditable', 'false');
+    slot.removeAttribute('data-cadrat-error');
+    if (!existing) {
+      row.append(slot);
+    }
+    // Strict per-block error boundary so a faulty plugin never crashes the document.
+    try {
+      slot.replaceChildren();
+      renderer(block, slot, this.editor);
+    } catch (err) {
+      slot.dataset.cadratError = 'true';
+      const fallback = document.createElement('span');
+      fallback.className = 'cadrat-plugin-error';
+      fallback.textContent = `Plugin error (${block.type}): ${err instanceof Error ? err.message : String(err)}`;
+      slot.replaceChildren(fallback);
+    }
   }
 
   syncDecorations(): void {

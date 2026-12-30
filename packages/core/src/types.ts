@@ -1,6 +1,6 @@
 export type BlockId = string;
 
-export type BlockType =
+export type BuiltinBlockType =
   | 'paragraph'
   | 'heading'
   | 'bullet'
@@ -9,6 +9,8 @@ export type BlockType =
   | 'quote'
   | 'code';
 
+export type BlockType = BuiltinBlockType | (string & {});
+
 export type HeadingLevel = 1 | 2 | 3;
 
 export interface BlockAttrs {
@@ -16,6 +18,9 @@ export interface BlockAttrs {
   checked?: boolean;
   language?: string;
   beatId?: string;
+  tone?: 'info' | 'warning';
+  expanded?: boolean;
+  [key: string]: unknown;
 }
 
 export type InlineMarkType = 'bold' | 'italic' | 'code' | 'link' | 'entity';

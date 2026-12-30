@@ -257,6 +257,58 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2))
 
+  apps/workbench:
+    dependencies:
+      '@cadrat/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
+      '@cadrat/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@cadrat/crdt-loro':
+        specifier: workspace:*
+        version: link:../../packages/crdt-loro
+      '@cadrat/dom':
+        specifier: workspace:*
+        version: link:../../packages/dom
+      '@cadrat/io-markdown':
+        specifier: workspace:*
+        version: link:../../packages/io-markdown
+      '@cadrat/react':
+        specifier: workspace:*
+        version: link:../../packages/react
+      '@cadrat/state':
+        specifier: workspace:*
+        version: link:../../packages/state
+      '@cadrat/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      loro-crdt:
+        specifier: ^1.21.4
+        version: 1.21.4
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.66.0
+        version: 1.66.0
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)
+      vite-plugin-wasm:
+        specifier: ^3.6.0
+        version: 3.6.0(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2))
+
   packages/ai:
     dependencies:
       '@cadrat/core':
@@ -324,6 +376,19 @@ importers:
       '@cadrat/core':
         specifier: workspace:*
         version: link:../core
+    devDependencies:
+      '@cadrat/crdt-loro':
+        specifier: workspace:*
+        version: link:../crdt-loro
+
+  packages/storage:
+    dependencies:
+      '@cadrat/core':
+        specifier: workspace:*
+        version: link:../core
+      '@cadrat/io-markdown':
+        specifier: workspace:*
+        version: link:../io-markdown
     devDependencies:
       '@cadrat/crdt-loro':
         specifier: workspace:*
@@ -963,6 +1028,11 @@ packages:
   '@types/node@24.19.5':
     resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
 
+  '@types/react-dom@19.3.0':
+    resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
+    peerDependencies:
+      '@types/react': ^19.3.0
+
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
 
@@ -1506,6 +1576,11 @@ packages:
   property-information@7.2.0:
     resolution: {integrity: sha512-IAtzIB6sUiWaJYrX9smp3V46pBGbBeLFRGdh25kg1334VcBlD8HzhPeNIWQH9zhGmo2itIe25EHt9dQP7G5hmg==}
 
+  react-dom@19.3.1:
+    resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
+    peerDependencies:
+      react: ^19.3.1
+
   react@19.3.1:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
     engines: {node: '>=0.10.0'}
@@ -1523,6 +1598,9 @@ packages:
     resolution: {integrity: sha512-H0C5vEUKNnSf+RE2ZAx4VHMOX8taWVXwTaQTXVvluKxJyew/IBeyK+WzAIobk4CkV7RGkxb43SVnggpsk4O3MQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
+
+  scheduler@0.28.0:
+    resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
   semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
@@ -2181,6 +2259,10 @@ snapshots:
     dependencies:
       undici-types: 7.24.6
 
+  '@types/react-dom@19.3.0(@types/react@19.3.4)':
+    dependencies:
+      '@types/react': 19.3.4
+
   '@types/react@19.3.4':
     dependencies:
       csstype: 3.2.4
@@ -2626,6 +2708,11 @@ snapshots:
 
   property-information@7.2.0: {}
 
+  react-dom@19.3.1(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      scheduler: 0.28.0
+
   react@19.3.1: {}
 
   regex-recursion@6.0.2:
@@ -2659,6 +2746,8 @@ snapshots:
       '@rolldown/binding-wasm32-wasi': 1.6.0
       '@rolldown/binding-win32-arm64-msvc': 1.6.0
       '@rolldown/binding-win32-x64-msvc': 1.6.0
+
+  scheduler@0.28.0: {}
 
   semver@7.8.6: {}
 

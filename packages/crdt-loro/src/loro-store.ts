@@ -35,18 +35,8 @@ export interface LoroCadratStoreOptions {
   maxUndoSteps?: number;
 }
 
-const VALID_BLOCK_TYPES = new Set<BlockType>([
-  'paragraph',
-  'heading',
-  'bullet',
-  'ordered',
-  'task',
-  'quote',
-  'code',
-]);
-
 function parseBlockType(raw: unknown): BlockType {
-  if (typeof raw === 'string' && VALID_BLOCK_TYPES.has(raw as BlockType)) {
+  if (typeof raw === 'string' && raw.length > 0) {
     return raw as BlockType;
   }
   return 'paragraph';

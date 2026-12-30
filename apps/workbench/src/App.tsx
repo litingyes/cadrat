@@ -1,0 +1,478 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CadratProposalStore } from '@cadrat/ai';
+import {
+  CadratEditor,
+  calloutPlugin,
+  sceneBeatPlugin,
+  type BlockNode,
+} from '@cadrat/core';
+import { LoroCadratStore } from '@cadrat/crdt-loro';
+import type { CadratDomView, CustomBlockRenderer } from '@cadrat/dom';
+import { CadratEditorView, useCadratEditor } from '@cadrat/react';
+import {
+  ShadowStateBus,
+  createDefaultFictionBible,
+  createFictionContinuityProjector,
+  type FictionBible,
+  type StateDiffProposal,
+  type WorkerTransport,
+} from '@cadrat/state';
+import {
+  IndexedDbPersistenceAdapter,
+  attachAutoSave,
+  exportDualTrack,
+  importDualTrack,
+  type AutoSaveController,
+} from '@cadrat/storage';
+import { generateLongNovelBlocks, seedDefaultChapter } from './sample-chapter';
+
+const DOC_ID = 'cadrat-workbench-ch37';
+
+interface HoverTooltip {
+  x: number;
+  y: number;
+  title: string;
+  body: string;
+}
+
+function createWorkerTransport(): WorkerTransport {
+  const worker = new Worker(new URL('./shadow.worker.ts', import.meta.url), {
+    type: 'module',
+  });
+  return {
+    postMessage(msg) {
+      worker.postMessage(msg);
+    },
+    onMessage(handler) {
+      const listener = (ev: MessageEvent) => handler(ev.data);
+      worker.addEventListener('message', listener);
+      return () => worker.removeEventListener('message', listener);
+    },
+    terminate() {
+      worker.terminate();
+    },
+  };
+}
+
+export function App() {
+  const [ready, setReady] = useState(false);
+  const [saveStatus, setSaveStatus] = useState('加载中...');
+  const [search, setSearch] = useState('青玉佩');
+  const [virtualMode, setVirtualMode] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const [bible, setBible] = useState<FictionBible>(() => createDefaultFictionBible());
+  const [pendingDiffs, setPendingDiffs] = useState<StateDiffProposal[]>([]);
+  const [tooltip, setTooltip] = useState<HoverTooltip | null>(null);
+  const [exportData, setExportData] = useState<{ md: string; sidecar: string } | null>(null);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const proposalHostRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<CadratDomView | null>(null);
+  const autoSaveRef = useRef<AutoSaveController | null>(null);
+  const adapterRef = useRef<IndexedDbPersistenceAdapter<FictionBible> | null>(null);
+  const bibleRef = useRef<FictionBible>(bible);
+  bibleRef.current = bible;
+
+  const runtime = useMemo(() => {
+    const store = new LoroCadratStore({ peerId: 1n });
+    const editor = new CadratEditor(store, { plugins: [calloutPlugin, sceneBeatPlugin] });
+    const proposals = new CadratProposalStore(store);
+    return { store, editor, proposals };
+  }, []);
+
+  const busRef = useRef<ShadowStateBus<FictionBible> | null>(null);
+  const snap = useCadratEditor(runtime.editor);
+
+  useEffect(() => {
+    let cancelled = false;
+    const adapter = new IndexedDbPersistenceAdapter<FictionBible>();
+    adapterRef.current = adapter;
+
+    const init = async () => {
+      let initialBible = createDefaultFictionBible();
+      try {
+        const saved = await adapter.load(DOC_ID);
+        if (saved) {
+          const loaded = importDualTrack(runtime.store, saved);
+          if (loaded.shadowState) {
+            initialBible = loaded.shadowState;
+          }
+          setSaveStatus('已从 IndexedDB 恢复');
+        } else {
+          seedDefaultChapter(runtime.store);
+          setSaveStatus('已载入示例章节');
+        }
+      } catch {
+        seedDefaultChapter(runtime.store);
+        setSaveStatus('本地内存模式');
+      }
+
+      if (cancelled) return;
+
+      const bus = new ShadowStateBus(
+        createFictionContinuityProjector(initialBible),
+        createWorkerTransport(),
+        initialBible,
+      );
+      busRef.current = bus;
+      setBible(initialBible);
+
+      bus.subscribe((s) => {
+        setBible(s.state);
+        setPendingDiffs(s.pendingDiffs);
+      });
+      bus.bindToEditor(runtime.editor);
+      runtime.editor.setSearchQuery(search);
+
+      const auto = attachAutoSave(runtime.store, adapter, {
+        docId: DOC_ID,
+        getShadowState: () => bus.getSnapshot().state,
+        debounceMs: 300,
+        onSaved: (ts) => setSaveStatus(`已自动保存 ${ts.slice(11, 19)}`),
+        onError: () => setSaveStatus('保存失败'),
+      });
+      autoSaveRef.current = auto;
+      setReady(true);
+
+      (window as unknown as Record<string, unknown>).__cadratWorkbench = {
+        editor: runtime.editor,
+        store: runtime.store,
+        proposals: runtime.proposals,
+        shadowBus: bus,
+        getView: () => viewRef.current,
+        flushSave: () => auto.flushNow(),
+        resetDemo: async () => {
+          await adapter.remove(DOC_ID);
+          for (const b of runtime.store.getBlocks()) {
+            runtime.store.deleteBlock(b.id, false);
+          }
+          seedDefaultChapter(runtime.store);
+          runtime.store.commit('reset');
+          await auto.flushNow();
+        },
+        loadLongNovel: (count = 1500) => {
+          for (const b of runtime.store.getBlocks()) {
+            runtime.store.deleteBlock(b.id, false);
+          }
+          for (const item of generateLongNovelBlocks(count)) {
+            runtime.store.createBlock(item.text, {
+              type: item.type,
+              attrs: item.level ? { level: item.level } : undefined,
+              commit: false,
+            });
+          }
+          runtime.store.commit('load-long-novel');
+          setVirtualMode(true);
+        },
+        getMountedBlockCount: () => viewRef.current?.getMountedBlockCount() ?? 0,
+      };
+    };
+
+    void init();
+
+    return () => {
+      cancelled = true;
+      autoSaveRef.current?.dispose();
+      busRef.current?.destroy();
+      delete (window as unknown as Record<string, unknown>).__cadratWorkbench;
+    };
+  }, [runtime]);
+
+  const expandSceneBeat = async (block: BlockNode) => {
+    const p = runtime.proposals.startBlockPatch({
+      op: 'replace',
+      targetBlockId: block.id,
+      blocks: [
+        {
+          type: 'paragraph',
+          text: '“城南的暗桩，断了三日消息。”苏晚照垂下眼睫，指尖轻轻点过潮湿的香案。',
+        },
+        {
+          type: 'paragraph',
+          text: '林渊俯身察看供桌下的铁匣，铜锁旁果然留着一道北境短刃独有的斜痕。',
+        },
+      ],
+      reason: '节拍展开为正文',
+      provenance: { source: 'scene-beat-ai', promptSummary: block.text },
+    });
+    for (const chunk of ['']) {
+      if (chunk) runtime.proposals.appendChunk(p.id, chunk);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    runtime.proposals.finishStreaming(p.id);
+  };
+
+  const customBlockRenderers = useMemo<Record<string, CustomBlockRenderer>>(
+    () => ({
+      'scene-beat': (block, host) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wb-beat-btn';
+        btn.textContent = '节拍展开为正文';
+        btn.addEventListener('click', () => {
+          void expandSceneBeat(block);
+        });
+        host.append(btn);
+      },
+    }),
+    [runtime],
+  );
+
+  const handleMouseOver = (ev: React.MouseEvent) => {
+    const target = ev.target as HTMLElement | null;
+    const entityEl = target?.closest<HTMLElement>('.cadrat-entity');
+    if (!entityEl) {
+      if (tooltip) setTooltip(null);
+      return;
+    }
+    const entityId = entityEl.dataset.entity ?? '';
+    const rect = entityEl.getBoundingClientRect();
+    const cur = bibleRef.current;
+
+    if (entityId === 'char:linyuan' && cur.characters.linyuan) {
+      const lin = cur.characters.linyuan;
+      setTooltip({
+        x: rect.left,
+        y: rect.bottom + 6,
+        title: `角色：${lin.name} (${lin.status})`,
+        body: `伤势：${lin.injuries.join('、') || '无'}\n已知秘密：${lin.knownSecrets.join('、')}`,
+      });
+    } else if (entityId === 'prop:jade' && cur.items.jade) {
+      setTooltip({
+        x: rect.left,
+        y: rect.bottom + 6,
+        title: `道具：${cur.items.jade.name}`,
+        body: `当前持有人：${cur.items.jade.owner}`,
+      });
+    }
+  };
+
+  const handleExport = () => {
+    const bundle = exportDualTrack(runtime.store, {
+      docId: DOC_ID,
+      shadowState: busRef.current?.getSnapshot().state ?? bible,
+    });
+    setExportData({
+      md: bundle.markdown,
+      sidecar: JSON.stringify(bundle.sidecar, null, 2),
+    });
+    setShowExport(true);
+  };
+
+  const handleLoadLongNovel = () => {
+    const api = (window as unknown as { __cadratWorkbench?: { loadLongNovel: (n: number) => void } })
+      .__cadratWorkbench;
+    api?.loadLongNovel(1500);
+  };
+
+  const outlineBlocks = snap.blocks.filter((b) => b.type === 'heading').slice(0, 40);
+
+  return (
+    <div className="wb-shell">
+      <header className="wb-topbar">
+        <div className="wb-brand">
+          <span>Cadrat 长文创作工作台</span>
+          <span className="wb-brand-tag">Stage 3 · v1.0</span>
+        </div>
+        <div className="wb-top-actions">
+          <span className="wb-status-line" data-testid="save-status">{saveStatus}</span>
+          <button
+            type="button"
+            className="wb-btn"
+            onClick={() => void autoSaveRef.current?.flushNow()}
+          >
+            立即保存
+          </button>
+          <button type="button" className="wb-btn" onClick={handleExport}>
+            导出 .md + .cadrat
+          </button>
+          <button type="button" className="wb-btn" onClick={handleLoadLongNovel}>
+            压测 1,500 块虚拟滚动
+          </button>
+        </div>
+      </header>
+
+      <div className="wb-main">
+        <aside className="wb-rail">
+          <div className="wb-section">
+            <h3 className="wb-section-title">目录大纲 ({snap.blocks.length} 块)</h3>
+            {outlineBlocks.map((h) => (
+              <button
+                key={h.id}
+                type="button"
+                className={`wb-outline-btn level-${h.attrs.level ?? 1}`}
+                onClick={() => viewRef.current?.focusBlock(h.id, 0)}
+              >
+                {h.text || '（无标题）'}
+              </button>
+            ))}
+          </div>
+
+          {showExport && exportData && (
+            <div className="wb-section">
+              <h3 className="wb-section-title">双轨导出预览</h3>
+              <div className="wb-status-line">.md（Git 友好）</div>
+              <pre className="wb-export-pre">{exportData.md}</pre>
+              <div className="wb-status-line" style={{ marginTop: 8 }}>.cadrat/sidecar.json</div>
+              <pre className="wb-export-pre">{exportData.sidecar.slice(0, 600)}…</pre>
+            </div>
+          )}
+        </aside>
+
+        <main className="wb-center">
+          <div className="wb-toolbar">
+            <button
+              type="button"
+              className="wb-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.toggleMarkOnSelection('bold')}
+            >
+              <strong>B</strong>
+            </button>
+            <button
+              type="button"
+              className="wb-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.toggleMarkOnSelection('italic')}
+            >
+              <em>I</em>
+            </button>
+            <button
+              type="button"
+              className="wb-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.toggleMarkOnSelection('code')}
+            >
+              <code>&lt;/&gt;</code>
+            </button>
+            <button
+              type="button"
+              className="wb-btn"
+              disabled={!snap.canUndo}
+              onClick={() => runtime.editor.undo()}
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              className="wb-btn"
+              disabled={!snap.canRedo}
+              onClick={() => runtime.editor.redo()}
+            >
+              Redo
+            </button>
+            <input
+              className="wb-search"
+              type="text"
+              value={search}
+              placeholder="搜索高亮（0 DOM 侵入）"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                runtime.editor.setSearchQuery(e.target.value);
+              }}
+            />
+          </div>
+
+          <div
+            ref={scrollRef}
+            className="wb-scroll"
+            onMouseOver={handleMouseOver}
+            onMouseLeave={() => setTooltip(null)}
+          >
+            <div className="wb-paper">
+              {ready && (
+                <CadratEditorView
+                  editor={runtime.editor}
+                  proposals={runtime.proposals}
+                  proposalContainer={proposalHostRef.current}
+                  customBlockRenderers={customBlockRenderers}
+                  showAnchorLabels={!virtualMode}
+                  virtualScroll={
+                    virtualMode && scrollRef.current
+                      ? { container: scrollRef.current, estimatedRowHeight: 56, overscan: 10 }
+                      : undefined
+                  }
+                  onViewReady={(v) => {
+                    viewRef.current = v;
+                  }}
+                />
+              )}
+            </div>
+            <div ref={proposalHostRef} className="wb-proposal-host" />
+          </div>
+        </main>
+
+        <aside className="wb-rail right">
+          <div className="wb-section">
+            <h3 className="wb-section-title">影子设定图谱 (Web Worker)</h3>
+            {Object.values(bible.characters).map((ch) => (
+              <div key={ch.name} className="wb-card">
+                <div className="wb-card-title">{ch.name} · {ch.status}</div>
+                <div>伤势：{ch.injuries.join('、') || '无'}</div>
+                <div>已知：{ch.knownSecrets.join('、') || '无'}</div>
+              </div>
+            ))}
+            {Object.values(bible.items).map((item) => (
+              <div key={item.name} className="wb-card">
+                <div className="wb-card-title">道具：{item.name}</div>
+                <div>持有人：{item.owner}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="wb-section">
+            <h3 className="wb-section-title">状态变更提案 ({pendingDiffs.length})</h3>
+            {pendingDiffs.map((diff) => (
+              <div key={diff.id} className="wb-card diff" data-diff-id={diff.id}>
+                <div className="wb-card-title">
+                  {diff.entityId}.{diff.field}
+                </div>
+                <div>
+                  {String(diff.before)} → {String(diff.after)}
+                </div>
+                <div className="wb-card-meta">证据：{diff.evidence}</div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="wb-btn primary"
+                    onClick={() => busRef.current?.acceptStateDiff(diff.id)}
+                  >
+                    确认写回
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-btn"
+                    onClick={() => busRef.current?.rejectStateDiff(diff.id)}
+                  >
+                    忽略
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="wb-section">
+            <h3 className="wb-section-title">防吃书诊断 ({snap.diagnostics.length})</h3>
+            {snap.diagnostics.map((d) => (
+              <div key={d.id} className={`wb-card ${d.severity}`}>
+                <div className="wb-card-title">{d.ruleId}</div>
+                <div>{d.message}</div>
+              </div>
+            ))}
+          </div>
+        </aside>
+      </div>
+
+      {tooltip && (
+        <div
+          className="wb-tooltip"
+          style={{ left: tooltip.x, top: tooltip.y }}
+          role="tooltip"
+        >
+          <strong>{tooltip.title}</strong>
+          <div style={{ whiteSpace: 'pre-wrap' }}>{tooltip.body}</div>
+        </div>
+      )}
+    </div>
+  );
+}
