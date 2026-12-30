@@ -298,3 +298,90 @@ input {
 .wb-beat-btn:hover {
   background: #e9d5ff;
 }
+
+.wb-byok-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #f8f5ef;
+  border-bottom: 1px solid var(--wb-border);
+  font-size: 0.78rem;
+}
+
+.wb-byok-bar input[type="text"],
+.wb-byok-bar input[type="password"] {
+  border: 1px solid var(--wb-border);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 0.78rem;
+}
+
+.wb-float-menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  background: var(--wb-surface);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+}
+
+.wb-float-menu button,
+.wb-float-bar button {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--wb-text);
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wb-float-menu button:hover,
+.wb-float-bar button:hover {
+  background: #f2eee6;
+}
+
+.wb-float-bar {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  background: var(--wb-surface);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+}
+
+.wb-textarea {
+  width: 100%;
+  min-height: 92px;
+  font-family: var(--wb-mono);
+  font-size: 0.74rem;
+  padding: 6px;
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  background: #fcfaf6;
+  resize: vertical;
+}
+
+.wb-chapter-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.wb-chapter-tabs .wb-btn.active {
+  background: var(--wb-accent-soft);
+  border-color: var(--wb-accent);
+  color: var(--wb-accent);
+  font-weight: 600;
+}

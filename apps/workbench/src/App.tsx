@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CadratProposalStore } from '@cadrat/ai';
+import {
+  CadratProposalStore,
+  createLocalDemoProvider,
+  createOpenAICompatibleProvider,
+  streamProposalFromProvider,
+  type CadratAiProvider,
+} from '@cadrat/ai';
 import {
   CadratEditor,
   calloutPlugin,
@@ -9,7 +15,13 @@ import {
   type Diagnostic,
 } from '@cadrat/core';
 import { LoroCadratStore, LoroPresenceStore } from '@cadrat/crdt-loro';
-import type { CadratDomView, CustomBlockRenderer, RemoteCursorRange } from '@cadrat/dom';
+import type {
+  CadratDomView,
+  CustomBlockRenderer,
+  RemoteCursorRange,
+  SelectionRectContext,
+  SlashTriggerContext,
+} from '@cadrat/dom';
 import { CadratEditorView, useCadratEditor } from '@cadrat/react';
 import {
   ShadowStateBus,
@@ -75,6 +87,12 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState('offline');
   const [remotePresences, setRemotePresences] = useState<RemoteCursorRange[]>([]);
   const [checkpoints, setCheckpoints] = useState<CheckpointRecord[]>([]);
+  const [slashCtx, setSlashCtx] = useState<SlashTriggerContext | null>(null);
+  const [selCtx, setSelCtx] = useState<SelectionRectContext | null>(null);
+  const [aiStreaming, setAiStreaming] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [showByok, setShowByok] = useState(false);
+  const [byok, setByok] = useState({ enabled: false, baseUrl: '', model: '', apiKey: '' });
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const proposalHostRef = useRef<HTMLDivElement | null>(null);
@@ -82,10 +100,121 @@ export function App() {
   const autoSaveRef = useRef<AutoSaveController | null>(null);
   const adapterRef = useRef<IndexedDbPersistenceAdapter<FictionBible> | null>(null);
   const syncRef = useRef<CadratSyncSession | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const byokRef = useRef(byok);
+  byokRef.current = byok;
   const checkpointsRef = useRef<CheckpointRecord[]>([]);
   checkpointsRef.current = checkpoints;
   const bibleRef = useRef<FictionBible>(bible);
   bibleRef.current = bible;
+
+  const getActiveProvider = (delayOverride?: number): CadratAiProvider => {
+    const cfg = byokRef.current;
+    if (cfg.enabled && cfg.baseUrl.trim() && cfg.apiKey.trim() && cfg.model.trim()) {
+      return createOpenAICompatibleProvider({
+        baseUrl: cfg.baseUrl.trim(),
+        apiKey: cfg.apiKey.trim(),
+        model: cfg.model.trim(),
+      });
+    }
+    return createLocalDemoProvider({ chunkDelayMs: delayOverride ?? 10 });
+  };
+
+  const runAiStream = async (
+    kind: 'continue' | 'rewrite' | 'tighten' | 'expand_beat',
+    blockId: string,
+    startOffset: number,
+    endOffset: number,
+    delayMs?: number,
+  ) => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    setAiError(null);
+    setAiStreaming(true);
+    try {
+      const provider = getActiveProvider(delayMs);
+      if (kind === 'continue') {
+        await streamProposalFromProvider(runtime.store, runtime.proposals, provider, {
+          kind: 'inline_ghost',
+          targetBlockId: blockId,
+          offset: endOffset,
+          intent: 'continue',
+          reason: 'AI 续写幽灵提案',
+          signal: ac.signal,
+        });
+      } else if (kind === 'expand_beat') {
+        await streamProposalFromProvider(runtime.store, runtime.proposals, provider, {
+          kind: 'block_patch',
+          targetBlockId: blockId,
+          op: 'replace',
+          intent: 'expand_beat',
+          reason: '节拍展开为正文',
+          signal: ac.signal,
+        });
+      } else {
+        await streamProposalFromProvider(runtime.store, runtime.proposals, provider, {
+          kind: 'inline_patch',
+          targetBlockId: blockId,
+          startOffset,
+          endOffset,
+          intent: kind,
+          reason: kind === 'rewrite' ? 'AI 润色' : 'AI 精简',
+          signal: ac.signal,
+        });
+      }
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+        setAiStreaming(false);
+      }
+    }
+  };
+
+  const runSlashCommand = (
+    cmd: 'continue' | 'callout' | 'scene-beat' | 'heading2' | 'task',
+    targetBlockId?: string,
+  ) => {
+    const blocks = runtime.editor.getBlocks();
+    const bid = targetBlockId ?? slashCtx?.blockId ?? blocks[blocks.length - 1]?.id;
+    setSlashCtx(null);
+    if (!bid) return;
+    const target = runtime.store.getBlock(bid);
+    if (!target) return;
+
+    if (cmd === 'continue') {
+      void runAiStream('continue', bid, target.length, target.length);
+      return;
+    }
+    const insertIdx = target.index + 1;
+    if (cmd === 'callout') {
+      runtime.store.createBlock('新提示块内容', {
+        type: 'callout',
+        attrs: { tone: 'info' },
+        index: insertIdx,
+      });
+    } else if (cmd === 'scene-beat') {
+      runtime.store.createBlock('新场景节拍', {
+        type: 'scene-beat',
+        attrs: { expanded: false },
+        index: insertIdx,
+      });
+    } else if (cmd === 'heading2') {
+      runtime.store.createBlock('新小节标题', {
+        type: 'heading',
+        attrs: { level: 2 },
+        index: insertIdx,
+      });
+    } else if (cmd === 'task') {
+      runtime.store.createBlock('待办事项', {
+        type: 'task',
+        attrs: { checked: false },
+        index: insertIdx,
+      });
+    }
+  };
 
   const runtime = useMemo(() => {
     const peerNum = BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000));
@@ -197,6 +326,9 @@ export function App() {
         createCheckpoint,
         restoreCheckpoint,
         getCheckpoints: () => checkpointsRef.current,
+        triggerSlash: runSlashCommand,
+        startAiStream: runAiStream,
+        abortAi: () => abortRef.current?.abort(),
         resetDemo: async () => {
           await adapter.remove(DOC_ID);
           for (const b of runtime.store.getBlocks()) {
@@ -233,6 +365,7 @@ export function App() {
 
     return () => {
       cancelled = true;
+      abortRef.current?.abort();
       unsubPresence?.();
       syncRef.current?.destroy();
       syncRef.current = null;
@@ -244,27 +377,7 @@ export function App() {
   }, [runtime]);
 
   const expandSceneBeat = async (block: BlockNode) => {
-    const p = runtime.proposals.startBlockPatch({
-      op: 'replace',
-      targetBlockId: block.id,
-      blocks: [
-        {
-          type: 'paragraph',
-          text: '“城南的暗桩，断了三日消息。”苏晚照垂下眼睫，指尖轻轻点过潮湿的香案。',
-        },
-        {
-          type: 'paragraph',
-          text: '林渊俯身察看供桌下的铁匣，铜锁旁果然留着一道北境短刃独有的斜痕。',
-        },
-      ],
-      reason: '节拍展开为正文',
-      provenance: { source: 'scene-beat-ai', promptSummary: block.text },
-    });
-    for (const chunk of ['']) {
-      if (chunk) runtime.proposals.appendChunk(p.id, chunk);
-    }
-    await new Promise((r) => setTimeout(r, 20));
-    runtime.proposals.finishStreaming(p.id);
+    await runAiStream('expand_beat', block.id, 0, block.length);
   };
 
   const customBlockRenderers = useMemo<Record<string, CustomBlockRenderer>>(
@@ -361,6 +474,14 @@ export function App() {
             协同：{syncStatus}（远端 {remotePresences.length}）
           </span>
           <span className="wb-status-line" data-testid="save-status">{saveStatus}</span>
+          <button
+            type="button"
+            className="wb-btn"
+            data-testid="toggle-byok"
+            onClick={() => setShowByok((v) => !v)}
+          >
+            模型设置
+          </button>
           <button
             type="button"
             className="wb-btn"
@@ -507,7 +628,48 @@ export function App() {
                 runtime.editor.setSearchQuery(e.target.value);
               }}
             />
+            {aiStreaming && (
+              <button
+                type="button"
+                className="wb-btn primary"
+                data-testid="abort-ai"
+                onClick={() => abortRef.current?.abort()}
+              >
+                停止生成
+              </button>
+            )}
           </div>
+          {showByok && (
+            <div className="wb-byok-bar" data-testid="byok-drawer">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={byok.enabled}
+                  onChange={(e) => setByok((p) => ({ ...p, enabled: e.target.checked }))}
+                />{' '}
+                启用 BYOK（仅内存持有，不落盘）
+              </label>
+              <input
+                type="text"
+                placeholder="Base URL（如 https://api.openai.com/v1）"
+                value={byok.baseUrl}
+                onChange={(e) => setByok((p) => ({ ...p, baseUrl: e.target.value }))}
+              />
+              <input
+                type="text"
+                placeholder="Model"
+                value={byok.model}
+                onChange={(e) => setByok((p) => ({ ...p, model: e.target.value }))}
+              />
+              <input
+                type="password"
+                placeholder="API Key"
+                value={byok.apiKey}
+                onChange={(e) => setByok((p) => ({ ...p, apiKey: e.target.value }))}
+              />
+            </div>
+          )}
+          {aiError && <div className="wb-card error" style={{ margin: '8px 16px 0' }}>{aiError}</div>}
 
           <div
             ref={scrollRef}
@@ -529,6 +691,8 @@ export function App() {
                       ? { container: scrollRef.current, estimatedRowHeight: 56, overscan: 10 }
                       : undefined
                   }
+                  onSlashTrigger={(ctx) => setSlashCtx(ctx)}
+                  onSelectionChange={(ctx) => setSelCtx(ctx)}
                   onViewReady={(v) => {
                     viewRef.current = v;
                   }}
@@ -624,6 +788,73 @@ export function App() {
         >
           <strong>{tooltip.title}</strong>
           <div style={{ whiteSpace: 'pre-wrap' }}>{tooltip.body}</div>
+        </div>
+      )}
+
+      {slashCtx && (
+        <div
+          className="wb-float-menu"
+          data-testid="slash-menu"
+          style={{
+            left: Math.max(12, Math.min(window.innerWidth - 220, slashCtx.rect?.left ?? 160)),
+            top: Math.max(60, (slashCtx.rect?.bottom ?? 120) + 6),
+          }}
+        >
+          <button type="button" onClick={() => runSlashCommand('continue', slashCtx.blockId)}>
+            AI 续写幽灵提案
+          </button>
+          <button type="button" onClick={() => runSlashCommand('callout', slashCtx.blockId)}>
+            插入提示块
+          </button>
+          <button type="button" onClick={() => runSlashCommand('scene-beat', slashCtx.blockId)}>
+            插入大纲节拍
+          </button>
+          <button type="button" onClick={() => runSlashCommand('heading2', slashCtx.blockId)}>
+            二级标题
+          </button>
+          <button type="button" onClick={() => runSlashCommand('task', slashCtx.blockId)}>
+            待办事项
+          </button>
+        </div>
+      )}
+
+      {selCtx && selCtx.end > selCtx.start && (
+        <div
+          className="wb-float-bar"
+          data-testid="selection-bar"
+          style={{
+            left: Math.max(12, Math.min(window.innerWidth - 280, selCtx.rect?.left ?? 220)),
+            top: Math.max(56, (selCtx.rect?.top ?? 140) - 40),
+          }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <button
+            type="button"
+            data-testid="sel-ai-rewrite"
+            onClick={() =>
+              void runAiStream('rewrite', selCtx.blockId, selCtx.start, selCtx.end)
+            }
+          >
+            AI 润色
+          </button>
+          <button
+            type="button"
+            data-testid="sel-ai-tighten"
+            onClick={() =>
+              void runAiStream('tighten', selCtx.blockId, selCtx.start, selCtx.end)
+            }
+          >
+            AI 精简
+          </button>
+          <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('bold')}>
+            B
+          </button>
+          <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('italic')}>
+            I
+          </button>
+          <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('code')}>
+            &lt;/&gt;
+          </button>
         </div>
       )}
     </div>

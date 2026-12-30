@@ -3,8 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   CadratProposalStore,
   ProposalConflictError,
+  createAnthropicProvider,
+  createLocalDemoProvider,
+  createOpenAICompatibleProvider,
   executeAgentTool,
   extractAgentContext,
+  streamProposalFromProvider,
+  type AiFetchLike,
 } from '../src/index';
 
 describe('@cadrat/ai', () => {
@@ -173,5 +178,158 @@ describe('@cadrat/ai', () => {
     if (diag.kind === 'diagnostic') {
       expect(diag.diagnostic.severity).toBe('warning');
     }
+  });
+
+  it('parses split UTF-8 SSE frames from OpenAI-compatible and Anthropic providers and surfaces HTTP errors', async () => {
+    const enc = new TextEncoder();
+    const makeByteReader = (chunks: Uint8Array[]) => {
+      let i = 0;
+      return {
+        async read() {
+          if (i >= chunks.length) return { done: true, value: undefined };
+          return { done: false, value: chunks[i++]! };
+        },
+      };
+    };
+
+    // Split a multi-byte CJK character across two byte chunks inside OpenAI SSE
+    const fullOpenAi = enc.encode(
+      ': keep-alive\n\ndata: {"choices":[{"delta":{"content":"雨夜"}}]}\n\ndata: {"choices":[{"delta":{"content":"追踪"}}]}\n\ndata: [DONE]\n\n',
+    );
+    const splitAt = fullOpenAi.indexOf(enc.encode('夜')[0]!) + 1;
+    const mockOpenAiFetch: AiFetchLike = async () => ({
+      ok: true,
+      status: 200,
+      text: async () => '',
+      body: {
+        getReader: () =>
+          makeByteReader([fullOpenAi.slice(0, splitAt), fullOpenAi.slice(splitAt)]),
+      },
+    });
+
+    const store = new LoroCadratStore({ peerId: 10n });
+    const b1 = store.createBlock('林渊停在巷口。');
+    const context = extractAgentContext(store, { targetBlockId: b1 });
+
+    const openai = createOpenAICompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'sk-test',
+      model: 'gpt-test',
+      fetch: mockOpenAiFetch,
+    });
+    let openAiText = '';
+    for await (const c of openai.streamCompletion({ intent: 'continue', context })) {
+      openAiText += c.delta;
+    }
+    expect(openAiText).toBe('雨夜追踪');
+
+    // Error status handling
+    const badProvider = createOpenAICompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'bad',
+      model: 'gpt-test',
+      fetch: async () => ({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        text: async () => 'Invalid key',
+        body: null,
+      }),
+    });
+    await expect(async () => {
+      for await (const _ of badProvider.streamCompletion({ intent: 'continue', context })) {
+        // noop
+      }
+    }).rejects.toThrow('401');
+
+    // Anthropic streaming content_block_delta
+    const anthropicBytes = enc.encode(
+      'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"青玉"}}\n\n' +
+        'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"生温。"}}\n\n',
+    );
+    const anthropic = createAnthropicProvider({
+      apiKey: 'ant-test',
+      model: 'claude-test',
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        text: async () => '',
+        body: { getReader: () => makeByteReader([anthropicBytes]) },
+      }),
+    });
+    let anthropicText = '';
+    for await (const c of anthropic.streamCompletion({ intent: 'rewrite', context })) {
+      anthropicText += c.delta;
+    }
+    expect(anthropicText).toBe('青玉生温。');
+  });
+
+  it('streams local demo proposals with rebase, conflict detection, and zero-pollution abort', async () => {
+    const store = new LoroCadratStore({ peerId: 11n });
+    const proposals = new CadratProposalStore(store);
+    const provider = createLocalDemoProvider({ chunkDelayMs: 5 });
+    const b1 = store.createBlock('雨丝斜织在青石巷尽头，林渊按住左肩。');
+
+    // 1. inline_ghost normal stream -> accept -> undo
+    const g = await streamProposalFromProvider(store, proposals, provider, {
+      kind: 'inline_ghost',
+      targetBlockId: b1,
+      offset: store.getText(b1).length,
+      intent: 'continue',
+      reason: '续写',
+    });
+    expect(g.status).toBe('ready');
+    proposals.accept(g.proposalId);
+    expect(store.getText(b1)).toContain('檐角铜铃');
+    store.undo();
+    expect(store.getText(b1)).toBe('雨丝斜织在青石巷尽头，林渊按住左肩。');
+
+    // 2. Mid-stream non-overlapping edit auto-rebases
+    const pPromise = streamProposalFromProvider(store, proposals, provider, {
+      kind: 'inline_patch',
+      targetBlockId: b1,
+      startOffset: 11,
+      endOffset: 18,
+      intent: 'rewrite',
+      reason: '润色',
+    });
+    store.insertText(b1, 0, '【序】');
+    const pRes = await pPromise;
+    expect(pRes.status).toBe('ready');
+    expect(pRes.proposal.rebased).toBe(true);
+
+    // 3. Mid-stream overlapping edit transitions to conflict
+    const cPromise = streamProposalFromProvider(store, proposals, provider, {
+      kind: 'inline_patch',
+      targetBlockId: b1,
+      startOffset: 0,
+      endOffset: 6,
+      intent: 'tighten',
+      reason: '精简',
+    });
+    store.replaceRange(b1, 1, 3, '改');
+    const cRes = await cPromise;
+    expect(cRes.status).toBe('conflict');
+
+    // 4. Mid-stream abort rejects with zero CRDT/Undo pollution
+    const ac = new AbortController();
+    const frontierBefore = JSON.stringify(store.getFrontier());
+    const abortPromise = streamProposalFromProvider(
+      store,
+      proposals,
+      createLocalDemoProvider({ chunkDelayMs: 15 }),
+      {
+        kind: 'inline_ghost',
+        targetBlockId: b1,
+        offset: 0,
+        reason: 'abort test',
+        signal: ac.signal,
+      },
+    );
+    setTimeout(() => ac.abort(), 20);
+    const aborted = await abortPromise;
+    expect(aborted.status).toBe('aborted');
+    expect(aborted.proposal.status).toBe('rejected');
+    expect(JSON.stringify(store.getFrontier())).toBe(frontierBefore);
   });
 });

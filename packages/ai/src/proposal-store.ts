@@ -161,6 +161,19 @@ export class CadratProposalStore {
     return cloneProposal(rec);
   }
 
+  updateBlockPatchBlocks(id: string, blocks: ProposedBlockInput[]): Proposal {
+    const rec = this.requireRecord(id);
+    if (rec.kind !== 'block_patch') {
+      throw new Error(`Proposal ${id} is not a block_patch`);
+    }
+    if (rec.status !== 'streaming') {
+      throw new Error(`Cannot update proposal ${id} in status ${rec.status}`);
+    }
+    rec.blocks = blocks.map((b) => ({ ...b }));
+    this.emit();
+    return cloneProposal(rec);
+  }
+
   private recompute(rec: Proposal): void {
     if (rec.kind === 'inline_ghost') {
       const resolved = this.store.resolveAnchor(rec.anchor);
