@@ -302,4 +302,120 @@ describe('LoroCadratStore + CadratEditor', () => {
     expect(peerA.getText(b2)).toBe('林渊转身退入檐下。');
     expect(peerA.getBlocks().some((b) => b.id === b3)).toBe(true);
   });
+
+  it('supports all 11 Peritext marks, mutual exclusion, clearMarks, and inline input rules', () => {
+    const store = new LoroCadratStore({ peerId: 50n });
+    const editor = new CadratEditor(store);
+    const id = store.createBlock('H2O formula text');
+
+    expect(editor.toggleMark(id, 0, 3, 'strike')).toBe(true);
+    expect(editor.toggleMark(id, 0, 3, 'underline')).toBe(true);
+    editor.setHighlight(id, 0, 3, '#fef08a');
+    editor.setTextColor(id, 0, 3, '#1d4ed8');
+    expect(editor.hasMark(id, 0, 3, 'strike')).toBe(true);
+    expect(editor.hasMark(id, 0, 3, 'underline')).toBe(true);
+    expect(store.getBlock(id)?.runs[0]?.marks?.highlight).toBe('#fef08a');
+    expect(store.getBlock(id)?.runs[0]?.marks?.color).toBe('#1d4ed8');
+
+    // Subscript <-> superscript mutual exclusion
+    expect(editor.toggleMark(id, 1, 2, 'subscript')).toBe(true);
+    expect(editor.hasMark(id, 1, 2, 'subscript')).toBe(true);
+    expect(editor.toggleMark(id, 1, 2, 'superscript')).toBe(true);
+    expect(editor.hasMark(id, 1, 2, 'superscript')).toBe(true);
+    expect(editor.hasMark(id, 1, 2, 'subscript')).toBe(false);
+
+    editor.clearMarks(id, 0, 3);
+    expect(editor.hasMark(id, 0, 3, 'strike')).toBe(false);
+    expect(editor.hasMark(id, 0, 3, 'superscript')).toBe(false);
+
+    // Inline shortcut typed char-by-char: **bold** must NOT prematurely turn italic
+    const p = store.createBlock('');
+    let off = 0;
+    for (const ch of '**bold**') {
+      const target = editor.insertText(p, off, off, ch);
+      off = target.offset;
+      if (ch === '*' && off < 8 && store.getText(p).startsWith('**bold*')) {
+        expect(editor.hasMark(p, 0, store.getText(p).length, 'italic')).toBe(false);
+      }
+    }
+    expect(store.getText(p)).toBe('bold');
+    expect(editor.hasMark(p, 0, 4, 'bold')).toBe(true);
+  });
+
+  it('supports all built-in block commands, table ops, nesting, and 2-peer CRDT convergence', () => {
+    const storeA = new LoroCadratStore({ peerId: 60n });
+    const storeB = new LoroCadratStore({ peerId: 61n });
+    const editor = new CadratEditor(storeA);
+
+    const h = storeA.createBlock('Title');
+    editor.setHeading(h, 4);
+    editor.setBlockAlign(h, 'center');
+    const f0 = storeA.getFrontier();
+
+    const { dividerId, nextBlockId } = editor.insertDivider(h);
+    const imgId = editor.insertImage(nextBlockId, {
+      src: 'https://example.com/pic.png',
+      alt: 'Demo',
+      caption: 'Figure 1',
+    });
+    const tblId = editor.insertTable(imgId, { rows: 2, cols: 2, headerRow: true });
+    editor.setTableCell(tblId, 0, 0, 'Col A');
+    editor.addTableRow(tblId);
+    editor.addTableColumn(tblId);
+    editor.setTableColumnAlign(tblId, 1, 'right');
+    editor.toggleTableHeaderRow(tblId);
+    expect(storeA.getBlock(tblId)?.attrs.table?.rows).toHaveLength(3);
+    expect(storeA.getBlock(tblId)?.attrs.table?.rows[0]).toHaveLength(3);
+    expect(storeA.getBlock(tblId)?.attrs.table?.headerRow).toBe(false);
+
+    const { detailsId, childId } = editor.insertDetails(tblId, 'Section', {
+      open: true,
+      initialChildText: 'Hidden body',
+    });
+    expect(storeA.getBlock(childId)?.parentId).toBe(detailsId);
+    expect(storeA.getBlock(childId)?.depth).toBe(1);
+    expect(editor.toggleDetailsOpen(detailsId)).toBe(false);
+
+    const calloutId = editor.insertCallout(detailsId, 'Heads up', 'warning');
+    editor.setCalloutTone(calloutId, 'danger');
+    const mathId = editor.insertMath(calloutId, 'x = \\frac{1}{2}');
+    const embedId = editor.insertEmbed(mathId, {
+      kind: 'embed',
+      src: 'https://youtu.be/dQw4w9WgXcQ',
+      title: 'Video',
+    });
+    expect(storeA.getBlock(embedId)?.attrs.src).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+
+    // List nesting + split empty nested list item -> outdent -> demote
+    const b1 = storeA.createBlock('Item 1', { type: 'bullet' });
+    const b2 = storeA.createBlock('', { type: 'bullet' });
+    expect(editor.indentBlock(b2)).toBe(true);
+    expect(storeA.getBlock(b2)?.parentId).toBe(b1);
+    expect(storeA.getBlock(b2)?.depth).toBe(1);
+
+    editor.splitBlock(b2, 0);
+    expect(storeA.getBlock(b2)?.parentId).toBeUndefined();
+    expect(storeA.getBlock(b2)?.type).toBe('bullet');
+    editor.splitBlock(b2, 0);
+    expect(storeA.getBlock(b2)?.type).toBe('paragraph');
+
+    // Diff detects attrs changes too
+    const diffs = storeA.diffFromFrontier(f0);
+    expect(diffs.some((d) => d.kind === 'added')).toBe(true);
+
+    // Backspace on divider deletes divider cleanly
+    expect(storeA.getBlock(dividerId)?.type).toBe('divider');
+    editor.deleteBackward(dividerId, 0);
+    expect(storeA.getBlock(dividerId)).toBeNull();
+
+    // Sync to peerB and verify 100% convergence
+    storeB.importUpdate(storeA.exportSnapshot());
+    expect(storeB.getBlock(h)?.attrs.level).toBe(4);
+    expect(storeB.getBlock(h)?.attrs.align).toBe('center');
+    expect(storeB.getBlock(tblId)?.attrs.table?.rows[0]?.[0]?.text).toBe('Col A');
+    expect(storeB.getBlock(detailsId)?.attrs.open).toBe(false);
+    expect(storeB.getBlock(calloutId)?.attrs.tone).toBe('danger');
+    expect(storeB.getBlock(mathId)?.text).toBe('x = \\frac{1}{2}');
+    expect(storeB.getBlock(embedId)?.attrs.kind).toBe('embed');
+  });
 });

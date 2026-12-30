@@ -30,7 +30,7 @@ cadrat/
 │   ├── spike/      # Stage 0 technical probe harness (local/CI only)
 │   └── workbench/  # Stage 3 long-form fiction reference workbench (React 19 + Web Worker + IndexedDB, Cloudflare Workers Static Assets)
 └── packages/
-    ├── core/        # Runtime-agnostic kernel, CadratStore protocol, plugins, grapheme & Anchored MD
+    ├── core/        # Runtime-agnostic kernel: 14 built-in blocks, 11 marks, sanitizers, table utils, plugins & Anchored MD
     ├── crdt-loro/   # Loro CRDT adapter, Frontier time-travel & EphemeralStore presence
     ├── sync/        # BroadcastChannel, WebSocket & MemorySyncHub multiplayer sync
     ├── ai/          # Isolated Proposal store, BYOK streaming providers, context & Agent tools

@@ -7,28 +7,94 @@ export type BuiltinBlockType =
   | 'ordered'
   | 'task'
   | 'quote'
-  | 'code';
+  | 'code'
+  | 'divider'
+  | 'image'
+  | 'table'
+  | 'details'
+  | 'callout'
+  | 'math'
+  | 'embed';
 
 export type BlockType = BuiltinBlockType | (string & {});
 
-export type HeadingLevel = 1 | 2 | 3;
+export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+export type TextAlign = 'left' | 'center' | 'right' | 'justify';
+
+export type CalloutTone = 'info' | 'warning' | 'tip' | 'danger' | 'note';
+
+export type EmbedKind = 'video' | 'audio' | 'embed' | 'bookmark';
+
+export type TableCellAlign = 'left' | 'center' | 'right' | null;
+
+export interface TableCellData {
+  text: string;
+  colspan?: number;
+  rowspan?: number;
+}
+
+export interface TableData {
+  rows: TableCellData[][];
+  headerRow?: boolean;
+  colAligns?: TableCellAlign[];
+}
 
 export interface BlockAttrs {
   level?: HeadingLevel;
   checked?: boolean;
   language?: string;
+  start?: number;
+  align?: TextAlign;
+  src?: string;
+  alt?: string;
+  title?: string;
+  width?: number | string;
+  open?: boolean;
+  tone?: CalloutTone;
+  table?: TableData;
+  kind?: EmbedKind;
+  poster?: string;
+  aspectRatio?: string;
+  display?: 'block';
   beatId?: string;
-  tone?: 'info' | 'warning';
   expanded?: boolean;
   [key: string]: unknown;
 }
 
-export type InlineMarkType = 'bold' | 'italic' | 'code' | 'link' | 'entity';
+export type InlineMarkType =
+  | 'bold'
+  | 'italic'
+  | 'strike'
+  | 'underline'
+  | 'code'
+  | 'highlight'
+  | 'subscript'
+  | 'superscript'
+  | 'color'
+  | 'link'
+  | 'entity';
+
+export type ToggleableInlineMark =
+  | 'bold'
+  | 'italic'
+  | 'strike'
+  | 'underline'
+  | 'code'
+  | 'highlight'
+  | 'subscript'
+  | 'superscript';
 
 export interface InlineMarks {
   bold?: boolean;
   italic?: boolean;
+  strike?: boolean;
+  underline?: boolean;
   code?: boolean;
+  highlight?: boolean | string;
+  subscript?: boolean;
+  superscript?: boolean;
+  color?: string;
   link?: string;
   entity?: string;
 }
@@ -49,6 +115,7 @@ export interface BlockNode {
   id: BlockId;
   shortId: string;
   parentId?: BlockId;
+  depth?: number;
   index: number;
   type: BlockType;
   attrs: BlockAttrs;

@@ -6,7 +6,7 @@
 
 ## Packages
 
-- `@cadrat/core`: Runtime-agnostic block editor kernel (zero DOM, zero framework, zero CRDT vendor deps) with `CadratStore` protocol, plugin schema registry (`calloutPlugin`, `sceneBeatPlugin`), `Intl.Segmenter` grapheme navigation, Markdown shortcuts, and Anchored Markdown serialization/patching.
+- `@cadrat/core`: Runtime-agnostic block editor kernel (zero DOM, zero framework, zero CRDT vendor deps) with `CadratStore` protocol, 14 built-in block types, 11 inline marks, nesting/alignment/hard-break commands, URL/color sanitizers, GFM table utilities, plugin schema registry (`calloutPlugin`, `sceneBeatPlugin`), `Intl.Segmenter` grapheme navigation, block & inline Markdown shortcuts, and Anchored Markdown serialization/patching.
 - `@cadrat/crdt-loro`: Loro CRDT (`loro-crdt`) adapter featuring Movable Tree blocks (including custom plugin block types), Peritext-style inline marks, stable base64 cursor anchors, `UndoManager`, and `EphemeralStore` presence (`LoroPresenceStore`).
 - `@cadrat/ai`: Isolated streaming Proposal store (`inline_ghost`, `inline_patch`, `block_patch`), optimistic rebase & conflict detection, heading-breadcrumb context extraction, and Agent tool execution.
 - `@cadrat/state`: Runtime-agnostic `ShadowStateBus`, Worker transport protocol, and fiction continuity projector (`FictionBible` reverse diagnostics + forward `StateDiffProposal` extraction).

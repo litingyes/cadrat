@@ -2,7 +2,7 @@
 import '@cadrat/dom/styles.css';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { CadratProposalStore } from '@cadrat/ai';
-import type { BlockType, CadratEditor } from '@cadrat/core';
+import type { BlockType, CadratEditor, ToggleableInlineMark } from '@cadrat/core';
 import type { LoroCadratStore, LoroPresenceStore } from '@cadrat/crdt-loro';
 import type { SlashTriggerContext } from '@cadrat/dom';
 import type { FictionBible, ShadowStateBus, StateDiffProposal } from '@cadrat/state';
@@ -78,7 +78,7 @@ function toggleLinter() {
   refreshPanels();
 }
 
-function toggleInline(mark: 'bold' | 'italic' | 'code') {
+function toggleInline(mark: ToggleableInlineMark) {
   editorElRef.value?.view?.toggleMarkOnSelection(mark);
   refreshPanels();
 }
@@ -89,9 +89,49 @@ function setCurrentBlockType(type: BlockType) {
   const sel = view.getSelection();
   const blockId = sel?.blockId ?? editor.getBlocks()[0]?.id;
   if (!blockId) return;
-  const attrs = type === 'heading' ? { level: 2 as const } : type === 'task' ? { checked: false } : {};
+  const attrs =
+    type === 'heading'
+      ? { level: 2 as const }
+      : type === 'task'
+        ? { checked: false }
+        : type === 'callout'
+          ? { tone: 'info' as const }
+          : type === 'math'
+            ? { display: 'block' as const }
+            : {};
   editor.setBlockType(blockId, type, attrs);
   view.focusBlock(blockId, sel?.start ?? 0);
+}
+
+function insertDemoBlock(kind: 'divider' | 'table' | 'details' | 'callout' | 'math' | 'code') {
+  const view = editorElRef.value?.view;
+  if (!editor || !view) return;
+  const sel = view.getSelection();
+  const blocks = editor.getBlocks();
+  const afterId = sel?.blockId ?? blocks[blocks.length - 1]?.id;
+  if (kind === 'divider') {
+    const res = editor.insertDivider(afterId);
+    view.focusBlock(res.nextBlockId, 0);
+  } else if (kind === 'table') {
+    const id = editor.insertTable(afterId, { rows: 2, cols: 3, headerRow: true });
+    view.focusBlock(id, 0);
+  } else if (kind === 'details') {
+    const res = editor.insertDetails(afterId, '折叠章节说明', { open: true, initialChildText: '可展开或收起的子块内容。' });
+    view.focusBlock(res.childId, 0);
+  } else if (kind === 'callout') {
+    const id = editor.insertCallout(afterId, '提示信息：支持 5 种语义色调。', 'tip');
+    view.focusBlock(id, 0);
+  } else if (kind === 'math') {
+    const id = editor.insertMath(afterId, 'E = mc^2');
+    view.focusBlock(id, 0);
+  } else {
+    const id = editor.insertBlockAfter(afterId ?? blocks[0]!.id, {
+      type: 'code',
+      attrs: { language: 'ts' },
+      text: 'const cadrat = true;',
+    });
+    view.focusBlock(id, 0);
+  }
 }
 
 function moveCurrentBlock(delta: -1 | 1) {
@@ -322,12 +362,22 @@ onBeforeUnmount(() => {
       <div class="demo-toolbar" role="toolbar" aria-label="Editor formatting toolbar">
         <button type="button" class="demo-btn" @mousedown.prevent @click="toggleInline('bold')"><strong>B</strong></button>
         <button type="button" class="demo-btn" @mousedown.prevent @click="toggleInline('italic')"><em>I</em></button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="toggleInline('underline')"><u>U</u></button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="toggleInline('strike')"><s>S</s></button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="toggleInline('highlight')">H</button>
         <button type="button" class="demo-btn" @mousedown.prevent @click="toggleInline('code')"><code>&lt;/&gt;</code></button>
         <span class="demo-sep" />
         <button type="button" class="demo-btn" @mousedown.prevent @click="setCurrentBlockType('heading')">H2</button>
         <button type="button" class="demo-btn" @mousedown.prevent @click="setCurrentBlockType('bullet')">Bullet</button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="setCurrentBlockType('ordered')">Ordered</button>
         <button type="button" class="demo-btn" @mousedown.prevent @click="setCurrentBlockType('task')">Task</button>
         <button type="button" class="demo-btn" @mousedown.prevent @click="setCurrentBlockType('quote')">Quote</button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="insertDemoBlock('code')">Code</button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="insertDemoBlock('divider')">Divider</button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="insertDemoBlock('table')">Table</button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="insertDemoBlock('details')">Details</button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="insertDemoBlock('callout')">Callout</button>
+        <button type="button" class="demo-btn" @mousedown.prevent @click="insertDemoBlock('math')">Math</button>
         <span class="demo-sep" />
         <button type="button" class="demo-btn" @mousedown.prevent @click="moveCurrentBlock(-1)">Move ↑</button>
         <button type="button" class="demo-btn" @mousedown.prevent @click="moveCurrentBlock(1)">Move ↓</button>

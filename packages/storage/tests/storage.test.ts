@@ -195,4 +195,33 @@ describe('@cadrat/storage', () => {
     await opfs.remove('ch37');
     expect(await opfs.list()).toEqual(['ch38']);
   });
+
+  it('reconciles extended block types (H4, divider, table, callout, image, nested lists) preserving IDs', () => {
+    const store = new LoroCadratStore({ peerId: 50n });
+    const h = store.createBlock('四级标题', { type: 'heading', attrs: { level: 4 } });
+    const hr = store.createBlock('', { type: 'divider' });
+    const c = store.createBlock('旧提示', { type: 'callout', attrs: { tone: 'info' } });
+    const img = store.createBlock('alt', {
+      type: 'image',
+      attrs: { src: 'https://example.com/a.png', alt: 'alt' },
+    });
+
+    const external = [
+      '#### 四级标题',
+      '---',
+      '> [!WARNING] 新提示',
+      '![alt](https://example.com/a.png)',
+    ].join('\n\n');
+
+    const rep = reconcileExternalMarkdown(store, external);
+    expect(rep.unchanged).toBe(3);
+    expect(rep.updated).toBe(1);
+    expect(rep.preservedBlockIds).toEqual(expect.arrayContaining([h, hr, c, img]));
+    expect(store.getBlock(c)?.attrs.tone).toBe('warning');
+    expect(store.getBlock(c)?.text).toBe('新提示');
+
+    expect(store.undo()).toBe(true);
+    expect(store.getBlock(c)?.attrs.tone).toBe('info');
+    expect(store.getBlock(c)?.text).toBe('旧提示');
+  });
 });

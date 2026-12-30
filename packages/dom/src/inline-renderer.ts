@@ -1,9 +1,8 @@
-import type { InlineRun } from '@cadrat/core';
+import { sanitizeCssColor, sanitizeHref, type InlineRun } from '@cadrat/core';
 
 /**
  * Renders CRDT inline runs as minimal flat DOM nodes without innerHTML.
- * Only structural marks (bold, italic, code, link, entity) live in DOM;
- * transient visual decorations use CSS Custom Highlight API.
+ * Only structural marks live in DOM; transient visual decorations use CSS Custom Highlight API.
  */
 export function renderInlineRuns(container: HTMLElement, runs: InlineRun[]): void {
   const frag = document.createDocumentFragment();
@@ -25,6 +24,26 @@ export function renderInlineRuns(container: HTMLElement, runs: InlineRun[]): voi
       code.append(node);
       node = code;
     }
+    if (m.subscript) {
+      const sub = document.createElement('sub');
+      sub.append(node);
+      node = sub;
+    }
+    if (m.superscript) {
+      const sup = document.createElement('sup');
+      sup.append(node);
+      node = sup;
+    }
+    if (m.underline) {
+      const u = document.createElement('u');
+      u.append(node);
+      node = u;
+    }
+    if (m.strike) {
+      const s = document.createElement('s');
+      s.append(node);
+      node = s;
+    }
     if (m.italic) {
       const em = document.createElement('em');
       em.append(node);
@@ -35,6 +54,26 @@ export function renderInlineRuns(container: HTMLElement, runs: InlineRun[]): voi
       strong.append(node);
       node = strong;
     }
+    if (m.highlight) {
+      const mark = document.createElement('mark');
+      mark.className = 'cadrat-highlight';
+      if (typeof m.highlight === 'string') {
+        const safeBg = sanitizeCssColor(m.highlight);
+        if (safeBg) mark.style.backgroundColor = safeBg;
+      }
+      mark.append(node);
+      node = mark;
+    }
+    if (m.color) {
+      const safeColor = sanitizeCssColor(m.color);
+      if (safeColor) {
+        const span = document.createElement('span');
+        span.className = 'cadrat-color';
+        span.style.color = safeColor;
+        span.append(node);
+        node = span;
+      }
+    }
     if (m.entity) {
       const span = document.createElement('span');
       span.className = 'cadrat-entity';
@@ -43,12 +82,15 @@ export function renderInlineRuns(container: HTMLElement, runs: InlineRun[]): voi
       node = span;
     }
     if (m.link) {
-      const anchor = document.createElement('a');
-      anchor.className = 'cadrat-link';
-      anchor.href = m.link;
-      anchor.rel = 'noopener noreferrer';
-      anchor.append(node);
-      node = anchor;
+      const safeHref = sanitizeHref(m.link);
+      if (safeHref) {
+        const anchor = document.createElement('a');
+        anchor.className = 'cadrat-link';
+        anchor.href = safeHref;
+        anchor.rel = 'noopener noreferrer';
+        anchor.append(node);
+        node = anchor;
+      }
     }
     frag.append(node);
   }

@@ -1,3 +1,8 @@
+import {
+  normalizeTableData,
+  parseGfmTableLines,
+  serializeTableToGfm,
+} from './table-utils.js';
 import type {
   AgentBlockPatch,
   BlockAttrs,
@@ -5,6 +10,8 @@ import type {
   BlockNode,
   BlockType,
   CadratStore,
+  CalloutTone,
+  EmbedKind,
   HeadingLevel,
   InlineRun,
 } from './types.js';
@@ -39,6 +46,11 @@ function serializeRuns(runs: InlineRun[]): string {
       const m = run.marks;
       if (!m) return s;
       if (m.code) s = `\`${s}\``;
+      if (m.subscript) s = `<sub>${s}</sub>`;
+      if (m.superscript) s = `<sup>${s}</sup>`;
+      if (m.underline) s = `<u>${s}</u>`;
+      if (m.strike) s = `~~${s}~~`;
+      if (m.highlight) s = `==${s}==`;
       if (m.bold) s = `**${s}**`;
       if (m.italic) s = `*${s}*`;
       if (m.link) s = `[${s}](${m.link})`;
@@ -48,20 +60,55 @@ function serializeRuns(runs: InlineRun[]): string {
     .join('');
 }
 
+function computeDepthMap(blocks: BlockNode[]): Map<BlockId, number> {
+  const byId = new Map<BlockId, BlockNode>();
+  for (const b of blocks) {
+    byId.set(b.id, b);
+  }
+  const depths = new Map<BlockId, number>();
+  const resolve = (b: BlockNode): number => {
+    if (typeof b.depth === 'number') return b.depth;
+    const cached = depths.get(b.id);
+    if (cached !== undefined) return cached;
+    if (!b.parentId) {
+      depths.set(b.id, 0);
+      return 0;
+    }
+    const parent = byId.get(b.parentId);
+    if (!parent) {
+      depths.set(b.id, 0);
+      return 0;
+    }
+    const d = resolve(parent) + 1;
+    depths.set(b.id, d);
+    return d;
+  };
+  for (const b of blocks) {
+    depths.set(b.id, resolve(b));
+  }
+  return depths;
+}
+
 function formatBlockPrefix(type: BlockType, attrs: BlockAttrs): string {
   switch (type) {
     case 'heading':
-      return `${'#'.repeat(attrs.level ?? 1)} `;
+      return `${'#'.repeat(Math.min(6, Math.max(1, attrs.level ?? 1)))} `;
     case 'bullet':
       return '- ';
     case 'ordered':
-      return '1. ';
+      return `${attrs.start ?? 1}. `;
     case 'task':
       return attrs.checked ? '- [x] ' : '- [ ] ';
     case 'quote':
       return '> ';
     case 'code':
       return attrs.language ? `\`\`\`${attrs.language} ` : '``` ';
+    case 'divider':
+      return '---';
+    case 'details':
+      return `>>>[${attrs.open !== false ? 'open' : 'closed'}] `;
+    case 'callout':
+      return `> [!${String(attrs.tone ?? 'info').toUpperCase()}] `;
     case 'paragraph':
     default:
       return '';
@@ -69,11 +116,47 @@ function formatBlockPrefix(type: BlockType, attrs: BlockAttrs): string {
 }
 
 export function serializeAnchoredMarkdown(blocks: BlockNode[]): string {
+  const depths = computeDepthMap(blocks);
   return blocks
     .map((block) => {
-      const prefix = formatBlockPrefix(block.type, block.attrs);
+      const depth = depths.get(block.id) ?? 0;
+      const indent = depth > 0 ? '  '.repeat(depth) : '';
       const inline = block.runs.length > 0 ? serializeRuns(block.runs) : block.text;
-      return `[b:${block.shortId}] ${prefix}${inline}`;
+
+      if (block.type === 'divider') {
+        return `[b:${block.shortId}] ${indent}---`;
+      }
+      if (block.type === 'image') {
+        const alt = String(block.attrs.alt ?? '');
+        const src = String(block.attrs.src ?? '');
+        const captionSuffix = block.text && block.text !== alt ? ` | ${block.text}` : '';
+        return `[b:${block.shortId}] ${indent}![${alt}](${src})${captionSuffix}`;
+      }
+      if (block.type === 'table') {
+        const gfm = serializeTableToGfm(normalizeTableData(block.attrs.table));
+        const rows = gfm.split('\n');
+        return `[b:${block.shortId}] ${indent}${rows[0]}\n${rows
+          .slice(1)
+          .map((r) => `${indent}${r}`)
+          .join('\n')}`;
+      }
+      if (block.type === 'math') {
+        return `[b:${block.shortId}] ${indent}$$ ${block.text.replace(/\n/g, '\\n')} $$`;
+      }
+      if (block.type === 'embed') {
+        const kind = block.attrs.kind ?? 'bookmark';
+        const title = String(block.attrs.title ?? '');
+        const src = String(block.attrs.src ?? '');
+        const extra = inline ? ` ${inline}` : '';
+        return `[b:${block.shortId}] ${indent}::${kind}[${title}](${src})${extra}`;
+      }
+      if (block.type === 'code') {
+        const prefix = formatBlockPrefix(block.type, block.attrs);
+        return `[b:${block.shortId}] ${indent}${prefix}${block.text.replace(/\n/g, '\\n')}`;
+      }
+
+      const prefix = formatBlockPrefix(block.type, block.attrs);
+      return `[b:${block.shortId}] ${indent}${prefix}${inline}`;
     })
     .join('\n');
 }
@@ -83,70 +166,196 @@ export interface ParsedAnchoredBlock {
   type: BlockType;
   attrs: BlockAttrs;
   text: string;
+  depth?: number;
 }
+
+const VALID_CALLOUT_TONES = new Set<CalloutTone>(['info', 'warning', 'tip', 'danger', 'note']);
+const VALID_EMBED_KINDS = new Set<EmbedKind>(['video', 'audio', 'embed', 'bookmark']);
 
 export function parseAnchoredMarkdown(markdown: string): ParsedAnchoredBlock[] {
   const out: ParsedAnchoredBlock[] = [];
   const lines = markdown.split(/\r?\n/);
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
     const match = /^\[b:([a-z0-9]+)\]\s?(.*)$/i.exec(line);
     if (!match) continue;
     const shortId = match[1]!;
-    const body = match[2] ?? '';
+    const rawBody = match[2] ?? '';
 
-    const heading = /^(#{1,3})\s+(.*)$/.exec(body);
+    const indentMatch = /^((?:  )+)/.exec(rawBody);
+    const depth = indentMatch ? Math.floor(indentMatch[1]!.length / 2) : 0;
+    const body = indentMatch ? rawBody.slice(indentMatch[1]!.length) : rawBody;
+    const withDepth = (item: ParsedAnchoredBlock): ParsedAnchoredBlock =>
+      depth > 0 ? { ...item, depth } : item;
+
+    if (body === '---') {
+      out.push(withDepth({ shortId, type: 'divider', attrs: {}, text: '' }));
+      continue;
+    }
+
+    if (body.startsWith('|')) {
+      const tableLines: string[] = [body];
+      while (i + 1 < lines.length) {
+        const nextLine = lines[i + 1]!;
+        if (/^\[b:[a-z0-9]+\]/i.test(nextLine)) break;
+        const trimmedNext = nextLine.trim();
+        if (!trimmedNext.startsWith('|')) break;
+        tableLines.push(trimmedNext);
+        i++;
+      }
+      const parsedTable = parseGfmTableLines(tableLines);
+      if (parsedTable) {
+        const text = parsedTable.rows.map((r) => r.map((c) => c.text).join('\t')).join('\n');
+        out.push(withDepth({ shortId, type: 'table', attrs: { table: parsedTable }, text }));
+        continue;
+      }
+    }
+
+    const heading = /^(#{1,6})\s+(.*)$/.exec(body);
     if (heading) {
-      out.push({
-        shortId,
-        type: 'heading',
-        attrs: { level: heading[1]!.length as HeadingLevel },
-        text: heading[2]!,
-      });
+      out.push(
+        withDepth({
+          shortId,
+          type: 'heading',
+          attrs: { level: heading[1]!.length as HeadingLevel },
+          text: heading[2]!,
+        }),
+      );
+      continue;
+    }
+
+    const details = /^>>>\[(open|closed)\]\s?(.*)$/i.exec(body);
+    if (details) {
+      out.push(
+        withDepth({
+          shortId,
+          type: 'details',
+          attrs: { open: details[1]!.toLowerCase() === 'open' },
+          text: details[2] ?? '',
+        }),
+      );
+      continue;
+    }
+
+    const callout = /^>\s\[!([A-Z]+)\]\s?(.*)$/i.exec(body);
+    if (callout) {
+      const rawTone = callout[1]!.toLowerCase();
+      const tone: CalloutTone =
+        rawTone === 'caution'
+          ? 'danger'
+          : VALID_CALLOUT_TONES.has(rawTone as CalloutTone)
+            ? (rawTone as CalloutTone)
+            : 'info';
+      out.push(
+        withDepth({
+          shortId,
+          type: 'callout',
+          attrs: { tone },
+          text: callout[2] ?? '',
+        }),
+      );
+      continue;
+    }
+
+    const math = /^\$\$\s?([\s\S]*?)\s?\$\$$/.exec(body);
+    if (math) {
+      out.push(
+        withDepth({
+          shortId,
+          type: 'math',
+          attrs: { display: 'block' },
+          text: (math[1] ?? '').replace(/\\n/g, '\n'),
+        }),
+      );
+      continue;
+    }
+
+    const image = /^!\[([^\]]*)\]\(([^)]*)\)(?:\s\|\s(.*))?$/.exec(body);
+    if (image) {
+      const alt = image[1] ?? '';
+      const src = image[2] ?? '';
+      const caption = image[3] ?? alt;
+      out.push(
+        withDepth({
+          shortId,
+          type: 'image',
+          attrs: { src, alt },
+          text: caption,
+        }),
+      );
+      continue;
+    }
+
+    const embed = /^::([a-z]+)\[([^\]]*)\]\(([^)]*)\)(?:\s(.*))?$/i.exec(body);
+    if (embed && VALID_EMBED_KINDS.has(embed[1]!.toLowerCase() as EmbedKind)) {
+      const kind = embed[1]!.toLowerCase() as EmbedKind;
+      const title = embed[2] ?? '';
+      const src = embed[3] ?? '';
+      out.push(
+        withDepth({
+          shortId,
+          type: 'embed',
+          attrs: { kind, src, ...(title ? { title } : {}) },
+          text: embed[4] ?? '',
+        }),
+      );
       continue;
     }
 
     const task = /^-\s\[([ xX])\]\s?(.*)$/.exec(body);
     if (task) {
-      out.push({
-        shortId,
-        type: 'task',
-        attrs: { checked: task[1]!.toLowerCase() === 'x' },
-        text: task[2]!,
-      });
+      out.push(
+        withDepth({
+          shortId,
+          type: 'task',
+          attrs: { checked: task[1]!.toLowerCase() === 'x' },
+          text: task[2]!,
+        }),
+      );
       continue;
     }
 
-    const bullet = /^[-*]\s+(.*)$/.exec(body);
+    const bullet = /^[-*+]\s+(.*)$/.exec(body);
     if (bullet) {
-      out.push({ shortId, type: 'bullet', attrs: {}, text: bullet[1]! });
+      out.push(withDepth({ shortId, type: 'bullet', attrs: {}, text: bullet[1]! }));
       continue;
     }
 
-    const ordered = /^\d+\.\s+(.*)$/.exec(body);
+    const ordered = /^(\d+)\.\s+(.*)$/.exec(body);
     if (ordered) {
-      out.push({ shortId, type: 'ordered', attrs: {}, text: ordered[1]! });
+      const startNum = Number(ordered[1]);
+      out.push(
+        withDepth({
+          shortId,
+          type: 'ordered',
+          attrs: startNum === 1 ? {} : { start: startNum },
+          text: ordered[2]!,
+        }),
+      );
       continue;
     }
 
     const quote = /^>\s?(.*)$/.exec(body);
     if (quote) {
-      out.push({ shortId, type: 'quote', attrs: {}, text: quote[1]! });
+      out.push(withDepth({ shortId, type: 'quote', attrs: {}, text: quote[1]! }));
       continue;
     }
 
     const code = /^```([A-Za-z0-9_+-]*)\s?(.*)$/.exec(body);
     if (code) {
-      out.push({
-        shortId,
-        type: 'code',
-        attrs: code[1] ? { language: code[1] } : {},
-        text: code[2]!,
-      });
+      out.push(
+        withDepth({
+          shortId,
+          type: 'code',
+          attrs: code[1] ? { language: code[1] } : {},
+          text: code[2]!.replace(/\\n/g, '\n'),
+        }),
+      );
       continue;
     }
 
-    out.push({ shortId, type: 'paragraph', attrs: {}, text: body });
+    out.push(withDepth({ shortId, type: 'paragraph', attrs: {}, text: body }));
   }
   return out;
 }

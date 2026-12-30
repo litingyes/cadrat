@@ -1,5 +1,13 @@
 # Plugins, Storage & Virtual Windowing
 
+## Built-in Blocks & Inline Marks (`@cadrat/core`)
+
+Cadrat ships **14 built-in block types** and **11 Peritext-style inline marks** with Tiptap-parity Markdown shortcuts, tree nesting, text alignment, and hard breaks:
+
+- **Blocks**: `paragraph`, `heading` (H1–H6), `bullet`, `ordered` (with custom `start`), `task` (checkbox), `quote`, `code` (multiline + language header), `divider` (`---` / `***` / `___`), `image` (`figure` + caption + safe URL validation), `table` (editable GFM table with sticky header, row/column ops, column alignment), `details` (collapsible container with child blocks), `callout` (`info` | `warning` | `tip` | `danger` | `note`), `math` (`$$` TeX block), and `embed` (`video` / `audio` / allowlisted YouTube & Vimeo `iframe` / safe `bookmark` fallback).
+- **Inline marks**: `bold`, `italic`, `strike`, `underline`, `code`, `highlight` (boolean or sanitized CSS color), `subscript`, `superscript` (mutually exclusive), `color` (sanitized CSS color), `link`, and `entity`.
+- **Shortcuts & structure**: `Tab` / `Shift+Tab` indent/outdent nested lists and containers, `Shift+Enter` inserts hard breaks (`\n`), `Enter` / `Mod+Enter` handle multiline code & math blocks, and inline input rules convert `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, and `==highlight==`.
+
 ## Plugin Schema Registry (`@cadrat/core`)
 
 Register custom block schemas, Markdown-style shortcuts, and commands without coupling the kernel to any UI library:

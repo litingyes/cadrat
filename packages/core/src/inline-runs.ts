@@ -1,3 +1,4 @@
+import { sanitizeCssColor } from './sanitize.js';
 import type { InlineMarkType, InlineMarks, InlineRun } from './types.js';
 
 function cleanMarks(marks?: InlineMarks): InlineMarks | undefined {
@@ -5,7 +6,21 @@ function cleanMarks(marks?: InlineMarks): InlineMarks | undefined {
   const out: InlineMarks = {};
   if (marks.bold) out.bold = true;
   if (marks.italic) out.italic = true;
+  if (marks.strike) out.strike = true;
+  if (marks.underline) out.underline = true;
   if (marks.code) out.code = true;
+  if (marks.highlight === true) {
+    out.highlight = true;
+  } else if (typeof marks.highlight === 'string') {
+    const safeHighlight = sanitizeCssColor(marks.highlight);
+    if (safeHighlight) out.highlight = safeHighlight;
+  }
+  if (marks.subscript) out.subscript = true;
+  if (marks.superscript) out.superscript = true;
+  if (typeof marks.color === 'string') {
+    const safeColor = sanitizeCssColor(marks.color);
+    if (safeColor) out.color = safeColor;
+  }
   if (typeof marks.link === 'string' && marks.link.length > 0) out.link = marks.link;
   if (typeof marks.entity === 'string' && marks.entity.length > 0) out.entity = marks.entity;
   return Object.keys(out).length > 0 ? out : undefined;
@@ -19,14 +34,20 @@ export function marksEqual(a?: InlineMarks, b?: InlineMarks): boolean {
   return (
     Boolean(ca.bold) === Boolean(cb.bold) &&
     Boolean(ca.italic) === Boolean(cb.italic) &&
+    Boolean(ca.strike) === Boolean(cb.strike) &&
+    Boolean(ca.underline) === Boolean(cb.underline) &&
     Boolean(ca.code) === Boolean(cb.code) &&
+    (ca.highlight ?? undefined) === (cb.highlight ?? undefined) &&
+    Boolean(ca.subscript) === Boolean(cb.subscript) &&
+    Boolean(ca.superscript) === Boolean(cb.superscript) &&
+    (ca.color ?? undefined) === (cb.color ?? undefined) &&
     (ca.link ?? undefined) === (cb.link ?? undefined) &&
     (ca.entity ?? undefined) === (cb.entity ?? undefined)
   );
 }
 
 /**
- * Drops empty runs, strips falsy mark keys, and coalesces adjacent runs sharing identical marks.
+ * Drops empty runs, strips falsy/invalid mark keys, and coalesces adjacent runs sharing identical marks.
  */
 export function normalizeRuns(runs: InlineRun[]): InlineRun[] {
   const out: InlineRun[] = [];

@@ -185,10 +185,48 @@ export function App() {
     }
   };
 
-  const runSlashCommand = (
-    cmd: 'continue' | 'callout' | 'scene-beat' | 'heading2' | 'task',
-    targetBlockId?: string,
-  ) => {
+  type SlashCommandId =
+    | 'continue'
+    | 'heading1'
+    | 'heading2'
+    | 'heading3'
+    | 'heading4'
+    | 'bullet'
+    | 'ordered'
+    | 'task'
+    | 'quote'
+    | 'code'
+    | 'divider'
+    | 'table'
+    | 'image'
+    | 'details'
+    | 'callout'
+    | 'math'
+    | 'embed'
+    | 'scene-beat';
+
+  const SLASH_ITEMS: { id: SlashCommandId; label: string; keywords: string }[] = [
+    { id: 'continue', label: 'AI 续写幽灵提案', keywords: 'ai continue ghost' },
+    { id: 'heading1', label: '一级标题 (H1)', keywords: 'h1 heading title' },
+    { id: 'heading2', label: '二级标题 (H2)', keywords: 'h2 heading subtitle' },
+    { id: 'heading3', label: '三级标题 (H3)', keywords: 'h3 heading' },
+    { id: 'heading4', label: '四级标题 (H4)', keywords: 'h4 heading' },
+    { id: 'bullet', label: '无序列表', keywords: 'bullet ul list' },
+    { id: 'ordered', label: '有序列表', keywords: 'ordered ol list number' },
+    { id: 'task', label: '待办事项', keywords: 'task todo checkbox' },
+    { id: 'quote', label: '引用块', keywords: 'quote blockquote' },
+    { id: 'code', label: '代码块', keywords: 'code fence pre' },
+    { id: 'divider', label: '分割线', keywords: 'divider hr line' },
+    { id: 'table', label: '表格 (3×3)', keywords: 'table grid' },
+    { id: 'image', label: '图片', keywords: 'image img figure' },
+    { id: 'details', label: '折叠面板', keywords: 'details toggle accordion' },
+    { id: 'callout', label: '提示块', keywords: 'callout alert note' },
+    { id: 'math', label: '数学公式 (TeX)', keywords: 'math latex tex formula' },
+    { id: 'embed', label: '嵌入卡片 / 媒体', keywords: 'embed video audio bookmark' },
+    { id: 'scene-beat', label: '大纲节拍', keywords: 'scene beat outline' },
+  ];
+
+  const runSlashCommand = (cmd: SlashCommandId, targetBlockId?: string) => {
     const blocks = runtime.editor.getBlocks();
     const bid = targetBlockId ?? slashCtx?.blockId ?? blocks[blocks.length - 1]?.id;
     setSlashCtx(null);
@@ -201,30 +239,58 @@ export function App() {
       return;
     }
     const insertIdx = target.index + 1;
-    if (cmd === 'callout') {
-      runtime.store.createBlock('新提示块内容', {
-        type: 'callout',
-        attrs: { tone: 'info' },
-        index: insertIdx,
-      });
-    } else if (cmd === 'scene-beat') {
-      runtime.store.createBlock('新场景节拍', {
-        type: 'scene-beat',
-        attrs: { expanded: false },
-        index: insertIdx,
-      });
-    } else if (cmd === 'heading2') {
-      runtime.store.createBlock('新小节标题', {
-        type: 'heading',
-        attrs: { level: 2 },
-        index: insertIdx,
-      });
-    } else if (cmd === 'task') {
-      runtime.store.createBlock('待办事项', {
-        type: 'task',
-        attrs: { checked: false },
-        index: insertIdx,
-      });
+    switch (cmd) {
+      case 'heading1':
+        runtime.store.createBlock('新一级标题', { type: 'heading', attrs: { level: 1 }, parentId: target.parentId, index: insertIdx });
+        break;
+      case 'heading2':
+        runtime.store.createBlock('新小节标题', { type: 'heading', attrs: { level: 2 }, parentId: target.parentId, index: insertIdx });
+        break;
+      case 'heading3':
+        runtime.store.createBlock('新三级标题', { type: 'heading', attrs: { level: 3 }, parentId: target.parentId, index: insertIdx });
+        break;
+      case 'heading4':
+        runtime.store.createBlock('新四级标题', { type: 'heading', attrs: { level: 4 }, parentId: target.parentId, index: insertIdx });
+        break;
+      case 'bullet':
+        runtime.store.createBlock('列表项', { type: 'bullet', parentId: target.parentId, index: insertIdx });
+        break;
+      case 'ordered':
+        runtime.store.createBlock('步骤一', { type: 'ordered', parentId: target.parentId, index: insertIdx });
+        break;
+      case 'task':
+        runtime.store.createBlock('待办事项', { type: 'task', attrs: { checked: false }, parentId: target.parentId, index: insertIdx });
+        break;
+      case 'quote':
+        runtime.store.createBlock('引用内容', { type: 'quote', parentId: target.parentId, index: insertIdx });
+        break;
+      case 'code':
+        runtime.store.createBlock('// code', { type: 'code', attrs: { language: 'ts' }, parentId: target.parentId, index: insertIdx });
+        break;
+      case 'divider':
+        runtime.editor.insertDivider(bid);
+        break;
+      case 'table':
+        runtime.editor.insertTable(bid, { rows: 3, cols: 3, headerRow: true });
+        break;
+      case 'image':
+        runtime.editor.insertImage(bid, { src: 'https://placehold.co/640x240/png', alt: '示例图片', caption: '图片说明' });
+        break;
+      case 'details':
+        runtime.editor.insertDetails(bid, '折叠标题', { open: true, initialChildText: '折叠内容…' });
+        break;
+      case 'callout':
+        runtime.store.createBlock('新提示块内容', { type: 'callout', attrs: { tone: 'info' }, parentId: target.parentId, index: insertIdx });
+        break;
+      case 'math':
+        runtime.editor.insertMath(bid, 'E = mc^2');
+        break;
+      case 'embed':
+        runtime.editor.insertEmbed(bid, { kind: 'bookmark', src: 'https://cadrat.dev', title: 'Cadrat Docs' });
+        break;
+      case 'scene-beat':
+        runtime.store.createBlock('新场景节拍', { type: 'scene-beat', attrs: { expanded: false }, parentId: target.parentId, index: insertIdx });
+        break;
     }
   };
 
@@ -353,12 +419,19 @@ export function App() {
             });
             let pos = 0;
             for (const run of b.runs) {
-              if (run.marks?.bold) runtime.store.setMark(newId, pos, pos + run.text.length, 'bold', true, false);
-              if (run.marks?.italic) runtime.store.setMark(newId, pos, pos + run.text.length, 'italic', true, false);
-              if (run.marks?.code) runtime.store.setMark(newId, pos, pos + run.text.length, 'code', true, false);
-              if (run.marks?.link) runtime.store.setMark(newId, pos, pos + run.text.length, 'link', run.marks.link, false);
-              if (run.marks?.entity) runtime.store.setMark(newId, pos, pos + run.text.length, 'entity', run.marks.entity, false);
-              pos += run.text.length;
+              const end = pos + run.text.length;
+              if (run.marks?.bold) runtime.store.setMark(newId, pos, end, 'bold', true, false);
+              if (run.marks?.italic) runtime.store.setMark(newId, pos, end, 'italic', true, false);
+              if (run.marks?.strike) runtime.store.setMark(newId, pos, end, 'strike', true, false);
+              if (run.marks?.underline) runtime.store.setMark(newId, pos, end, 'underline', true, false);
+              if (run.marks?.code) runtime.store.setMark(newId, pos, end, 'code', true, false);
+              if (run.marks?.highlight) runtime.store.setMark(newId, pos, end, 'highlight', run.marks.highlight, false);
+              if (run.marks?.subscript) runtime.store.setMark(newId, pos, end, 'subscript', true, false);
+              if (run.marks?.superscript) runtime.store.setMark(newId, pos, end, 'superscript', true, false);
+              if (run.marks?.color) runtime.store.setMark(newId, pos, end, 'color', run.marks.color, false);
+              if (run.marks?.link) runtime.store.setMark(newId, pos, end, 'link', run.marks.link, false);
+              if (run.marks?.entity) runtime.store.setMark(newId, pos, end, 'entity', run.marks.entity, false);
+              pos = end;
             }
           }
           runtime.store.commit('switch-chapter');
@@ -725,7 +798,8 @@ export function App() {
           <div className="wb-toolbar">
             <button
               type="button"
-              className="wb-btn"
+              className="wb-btn compact"
+              title="Bold"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => viewRef.current?.toggleMarkOnSelection('bold')}
             >
@@ -733,7 +807,8 @@ export function App() {
             </button>
             <button
               type="button"
-              className="wb-btn"
+              className="wb-btn compact"
+              title="Italic"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => viewRef.current?.toggleMarkOnSelection('italic')}
             >
@@ -741,7 +816,35 @@ export function App() {
             </button>
             <button
               type="button"
-              className="wb-btn"
+              className="wb-btn compact"
+              title="Underline"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.toggleMarkOnSelection('underline')}
+            >
+              <u>U</u>
+            </button>
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Strikethrough"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.toggleMarkOnSelection('strike')}
+            >
+              <s>S</s>
+            </button>
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Highlight"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.toggleMarkOnSelection('highlight')}
+            >
+              H
+            </button>
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Inline code"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => viewRef.current?.toggleMarkOnSelection('code')}
             >
@@ -749,7 +852,98 @@ export function App() {
             </button>
             <button
               type="button"
-              className="wb-btn"
+              className="wb-btn compact"
+              title="Subscript"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.toggleMarkOnSelection('subscript')}
+            >
+              x<sub>2</sub>
+            </button>
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Superscript"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.toggleMarkOnSelection('superscript')}
+            >
+              x<sup>2</sup>
+            </button>
+            <span className="wb-toolbar-sep" />
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Align left"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.setAlignOnSelection('left')}
+            >
+              L
+            </button>
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Align center"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.setAlignOnSelection('center')}
+            >
+              C
+            </button>
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Align right"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => viewRef.current?.setAlignOnSelection('right')}
+            >
+              R
+            </button>
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Outdent (Shift+Tab)"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const sel = viewRef.current?.getSelection();
+                if (sel) runtime.editor.outdentBlock(sel.blockId);
+              }}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="wb-btn compact"
+              title="Indent (Tab)"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const sel = viewRef.current?.getSelection();
+                if (sel) runtime.editor.indentBlock(sel.blockId);
+              }}
+            >
+              →
+            </button>
+            <span className="wb-toolbar-sep" />
+            <select
+              className="wb-select"
+              data-testid="insert-block-select"
+              defaultValue=""
+              aria-label="插入块"
+              onChange={(e) => {
+                const val = e.target.value as SlashCommandId | '';
+                e.target.value = '';
+                if (!val) return;
+                const sel = viewRef.current?.getSelection();
+                runSlashCommand(val, sel?.blockId);
+              }}
+            >
+              <option value="">+ 插入块</option>
+              {SLASH_ITEMS.filter((it) => it.id !== 'continue').map((it) => (
+                <option key={it.id} value={it.id}>
+                  {it.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="wb-btn compact"
               disabled={!snap.canUndo}
               onClick={() => runtime.editor.undo()}
             >
@@ -757,7 +951,7 @@ export function App() {
             </button>
             <button
               type="button"
-              className="wb-btn"
+              className="wb-btn compact"
               disabled={!snap.canRedo}
               onClick={() => runtime.editor.redo()}
             >
@@ -945,21 +1139,19 @@ export function App() {
             top: Math.max(60, (slashCtx.rect?.bottom ?? 120) + 6),
           }}
         >
-          <button type="button" onClick={() => runSlashCommand('continue', slashCtx.blockId)}>
-            AI 续写幽灵提案
-          </button>
-          <button type="button" onClick={() => runSlashCommand('callout', slashCtx.blockId)}>
-            插入提示块
-          </button>
-          <button type="button" onClick={() => runSlashCommand('scene-beat', slashCtx.blockId)}>
-            插入大纲节拍
-          </button>
-          <button type="button" onClick={() => runSlashCommand('heading2', slashCtx.blockId)}>
-            二级标题
-          </button>
-          <button type="button" onClick={() => runSlashCommand('task', slashCtx.blockId)}>
-            待办事项
-          </button>
+          {SLASH_ITEMS.filter((it) => {
+            const q = slashCtx.query.trim().toLowerCase();
+            return !q || it.label.toLowerCase().includes(q) || it.keywords.includes(q);
+          }).map((it) => (
+            <button
+              key={it.id}
+              type="button"
+              data-slash-cmd={it.id}
+              onClick={() => runSlashCommand(it.id, slashCtx.blockId)}
+            >
+              {it.label}
+            </button>
+          ))}
         </div>
       )}
 
@@ -968,7 +1160,7 @@ export function App() {
           className="wb-float-bar"
           data-testid="selection-bar"
           style={{
-            left: Math.max(12, Math.min(window.innerWidth - 280, selCtx.rect?.left ?? 220)),
+            left: Math.max(12, Math.min(window.innerWidth - 420, selCtx.rect?.left ?? 220)),
             top: Math.max(56, (selCtx.rect?.top ?? 140) - 40),
           }}
           onMouseDown={(e) => e.preventDefault()}
@@ -997,8 +1189,32 @@ export function App() {
           <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('italic')}>
             I
           </button>
+          <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('underline')}>
+            U
+          </button>
+          <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('strike')}>
+            S
+          </button>
+          <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('highlight')}>
+            H
+          </button>
           <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('code')}>
             &lt;/&gt;
+          </button>
+          <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('subscript')}>
+            x₂
+          </button>
+          <button type="button" onClick={() => viewRef.current?.toggleMarkOnSelection('superscript')}>
+            x²
+          </button>
+          <button type="button" onClick={() => viewRef.current?.setAlignOnSelection('left')}>
+            L
+          </button>
+          <button type="button" onClick={() => viewRef.current?.setAlignOnSelection('center')}>
+            C
+          </button>
+          <button type="button" onClick={() => viewRef.current?.setAlignOnSelection('right')}>
+            R
           </button>
         </div>
       )}

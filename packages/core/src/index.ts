@@ -1,4 +1,6 @@
 export * from './types.js';
+export * from './sanitize.js';
+export * from './table-utils.js';
 export * from './grapheme.js';
 export * from './inline-runs.js';
 export * from './markdown-shortcuts.js';

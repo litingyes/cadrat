@@ -1,9 +1,15 @@
 import type { CadratProposalStore, Proposal } from '@cadrat/ai';
-import type {
-  AnchorToken,
-  BlockId,
-  BlockNode,
-  CadratEditor,
+import {
+  normalizeTableData,
+  sanitizeEmbedUrl,
+  sanitizeMediaUrl,
+  type AnchorToken,
+  type BlockId,
+  type BlockNode,
+  type CadratEditor,
+  type HeadingLevel,
+  type TextAlign,
+  type ToggleableInlineMark,
 } from '@cadrat/core';
 import {
   insertParsedBlocks,
@@ -30,8 +36,10 @@ interface MountedBlock {
   row: HTMLElement;
   marker: HTMLElement;
   editable: HTMLElement;
+  mediaSlot: HTMLElement | null;
   lastRunsKey: string;
   lastTypeKey: string;
+  lastMediaKey: string;
 }
 
 export interface CadratDomSelection {
@@ -76,6 +84,8 @@ export interface CadratDomViewOptions {
   /** Number of initial blocks rendered eagerly before applying content-visibility: auto. */
   eagerBlockCount?: number;
   showAnchorLabels?: boolean;
+  /** Optional placeholder shown on empty paragraph blocks via CSS data-placeholder. */
+  placeholder?: string;
   /** Optional sibling container outside .cadrat-surface for AI Proposal review cards. */
   proposalContainer?: HTMLElement;
   customBlockRenderers?: Record<string, CustomBlockRenderer>;
@@ -87,6 +97,17 @@ export interface CadratDomViewOptions {
   onSelectionChange?: (ctx: SelectionRectContext | null) => void;
 }
 
+const CALLOUT_BADGES: Record<string, string> = {
+  note: 'N',
+  info: 'i',
+  tip: 'T',
+  warning: '!',
+  danger: '×',
+};
+
+const PLAIN_MD_PASTE_RE =
+  /^(#{1,6} |[-*+] |\d+\. |> |(---|\*\*\*|___)\s*$|```|\$\$|>>> |\|.*\| |!\[.*\]\(|::[a-z]+\[)/m;
+
 export class CadratDomView {
   readonly surface: HTMLElement;
   readonly highlights: HighlightLayerManager;
@@ -94,6 +115,7 @@ export class CadratDomView {
   private readonly mounted = new Map<BlockId, MountedBlock>();
   private readonly eagerBlockCount: number;
   private readonly showAnchorLabels: boolean;
+  private readonly placeholder: string;
   private readonly unsubEditor: () => void;
 
   private proposalContainer: HTMLElement | null;
@@ -112,6 +134,8 @@ export class CadratDomView {
 
   private composingBlockId: BlockId | null = null;
   private compositionAnchor: AnchorToken | null = null;
+  private composingTableCell: { blockId: BlockId; row: number; col: number } | null = null;
+  private isEditingTableCell = false;
 
   private isDragging = false;
   private dragAnchor: BlockPoint | null = null;
@@ -130,6 +154,7 @@ export class CadratDomView {
   ) {
     this.eagerBlockCount = options.eagerBlockCount ?? 20;
     this.showAnchorLabels = options.showAnchorLabels ?? false;
+    this.placeholder = options.placeholder ?? '';
     this.proposalContainer = options.proposalContainer ?? null;
     this.customBlockRenderers = options.customBlockRenderers ?? {};
     this.virtualScrollContainer = options.virtualScroll?.container ?? null;
@@ -299,6 +324,19 @@ export class CadratDomView {
   focusBlock(blockId: BlockId, offset = 0): void {
     const entry = this.mounted.get(blockId);
     if (!entry) return;
+    const block = this.editor.getBlock(blockId);
+    if (block?.type === 'divider') {
+      const box = entry.mediaSlot?.querySelector<HTMLElement>('.cadrat-divider-box');
+      box?.focus();
+      this.lastSelection = { blockId, start: 0, end: 0 };
+      return;
+    }
+    if (block?.type === 'table') {
+      const firstCell = entry.mediaSlot?.querySelector<HTMLElement>('.cadrat-table-cell-editor');
+      firstCell?.focus();
+      this.lastSelection = { blockId, start: 0, end: 0 };
+      return;
+    }
     entry.editable.focus();
     setCaretInContainer(entry.editable, offset);
     this.lastSelection = { blockId, start: offset, end: offset };
@@ -379,12 +417,40 @@ export class CadratDomView {
     return true;
   }
 
-  toggleMarkOnSelection(mark: 'bold' | 'italic' | 'code'): boolean {
+  toggleMarkOnSelection(mark: ToggleableInlineMark): boolean {
     const sel = this.getSelection();
     if (!sel || sel.end <= sel.start) return false;
     const result = this.editor.toggleMark(sel.blockId, sel.start, sel.end, mark);
     this.setSelection(sel.blockId, sel.start, sel.end);
     return result;
+  }
+
+  setHighlightOnSelection(value: boolean | string | null): void {
+    const sel = this.getSelection();
+    if (!sel || sel.end <= sel.start) return;
+    this.editor.setHighlight(sel.blockId, sel.start, sel.end, value);
+    this.setSelection(sel.blockId, sel.start, sel.end);
+  }
+
+  setTextColorOnSelection(color: string | null): void {
+    const sel = this.getSelection();
+    if (!sel || sel.end <= sel.start) return;
+    this.editor.setTextColor(sel.blockId, sel.start, sel.end, color);
+    this.setSelection(sel.blockId, sel.start, sel.end);
+  }
+
+  setLinkOnSelection(href: string | null): void {
+    const sel = this.getSelection();
+    if (!sel || sel.end <= sel.start) return;
+    this.editor.setLink(sel.blockId, sel.start, sel.end, href);
+    this.setSelection(sel.blockId, sel.start, sel.end);
+  }
+
+  setAlignOnSelection(align: TextAlign | null): void {
+    const sel = this.getSelection();
+    const blockId = sel?.blockId ?? this.editor.getBlocks()[0]?.id;
+    if (!blockId) return;
+    this.editor.setBlockAlign(blockId, align);
   }
 
   private recordNativeSelection(): void {
@@ -440,8 +506,25 @@ export class CadratDomView {
     return el?.closest<HTMLElement>('.cadrat-editable') ?? null;
   }
 
+  private computeVisibleBlocks(allBlocks: BlockNode[]): BlockNode[] {
+    const hiddenParents = new Set<BlockId>();
+    const visible: BlockNode[] = [];
+    for (const block of allBlocks) {
+      if (block.parentId && hiddenParents.has(block.parentId)) {
+        hiddenParents.add(block.id);
+        continue;
+      }
+      visible.push(block);
+      if (block.type === 'details' && block.attrs.open === false) {
+        hiddenParents.add(block.id);
+      }
+    }
+    return visible;
+  }
+
   private reconcile(): void {
-    const blocks = this.editor.getBlocks();
+    const allBlocks = this.editor.getBlocks();
+    const blocks = this.computeVisibleBlocks(allBlocks);
     const aliveIds = new Set<BlockId>(blocks.map((b) => b.id));
 
     let windowStart = 0;
@@ -480,16 +563,31 @@ export class CadratDomView {
       }
     }
 
-    let orderedCounter = 0;
+    const depthById = new Map<BlockId, number>();
+    const orderedCounters = new Map<string, number>();
     let domIndex = 0;
     const measureIds: BlockId[] = [];
+
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i]!;
+      const depth =
+        typeof block.depth === 'number'
+          ? block.depth
+          : block.parentId
+            ? (depthById.get(block.parentId) ?? 0) + 1
+            : 0;
+      depthById.set(block.id, depth);
+
+      const parentKey = `${block.parentId ?? 'root'}:${depth}`;
+      let orderedCounter = 0;
       if (block.type === 'ordered') {
-        orderedCounter++;
+        const prev = orderedCounters.get(parentKey);
+        orderedCounter = prev === undefined ? (block.attrs.start ?? 1) : prev + 1;
+        orderedCounters.set(parentKey, orderedCounter);
       } else {
-        orderedCounter = 0;
+        orderedCounters.delete(parentKey);
       }
+
       if (!mountIds.has(block.id)) continue;
 
       let entry = this.mounted.get(block.id);
@@ -509,23 +607,71 @@ export class CadratDomView {
       // Only apply content-visibility: auto strictly below the initial fold when not windowed.
       entry.row.classList.toggle('cadrat-deferred', !this.virtualWindow && i >= this.eagerBlockCount);
       entry.row.dataset.type = block.type;
+      entry.row.dataset.depth = String(depth);
+      entry.row.style.setProperty('--cadrat-depth', String(depth));
+
+      if (block.type === 'callout') {
+        entry.row.dataset.tone = String(block.attrs.tone ?? 'info');
+      } else {
+        delete entry.row.dataset.tone;
+      }
+
+      if (block.type === 'details') {
+        entry.row.dataset.open = block.attrs.open === false ? 'false' : 'true';
+      } else {
+        delete entry.row.dataset.open;
+      }
+
+      entry.editable.dataset.type = block.type;
       if (block.type === 'heading') {
         entry.editable.dataset.level = String(block.attrs.level ?? 1);
       } else {
         delete entry.editable.dataset.level;
       }
-      entry.editable.dataset.type = block.type;
+      if (block.attrs.align) {
+        entry.editable.dataset.align = String(block.attrs.align);
+      } else {
+        delete entry.editable.dataset.align;
+      }
 
-      const typeKey = `${block.type}:${JSON.stringify(block.attrs)}:${orderedCounter}:${this.showAnchorLabels ? block.shortId : ''}`;
+      if (block.type === 'image' || block.type === 'embed') {
+        entry.editable.dataset.placeholder = 'Add a caption…';
+      } else if (block.type === 'details') {
+        entry.editable.dataset.placeholder = 'Summary…';
+      } else if (block.type === 'code') {
+        entry.editable.dataset.placeholder = 'Code…';
+      } else if (block.type === 'math') {
+        entry.editable.dataset.placeholder = 'LaTeX formula…';
+      } else if (block.type === 'paragraph' && this.placeholder) {
+        entry.editable.dataset.placeholder = this.placeholder;
+      } else {
+        delete entry.editable.dataset.placeholder;
+      }
+
+      const hideEditable = block.type === 'divider' || block.type === 'table';
+      entry.editable.hidden = hideEditable;
+
+      const typeKey = `${block.type}:${depth}:${block.attrs.level ?? ''}:${block.attrs.checked ?? ''}:${block.attrs.tone ?? ''}:${block.attrs.open ?? ''}:${block.attrs.start ?? ''}:${orderedCounter}:${this.showAnchorLabels ? block.shortId : ''}`;
       if (entry.lastTypeKey !== typeKey) {
-        this.updateMarker(entry.marker, block, orderedCounter);
+        this.updateMarker(entry.marker, block, orderedCounter, depth);
         this.updateCustomChrome(entry.row, block);
         entry.lastTypeKey = typeKey;
         needsMeasure = true;
       }
 
+      // Structured/media chrome slot (divider, image, table, code header, math header, embed)
+      if (this.updateMediaSlot(entry, block)) {
+        needsMeasure = true;
+      }
+
       // IME Isolation Sandbox: never mutate DOM of actively composing block.
-      if (this.composingBlockId !== block.id) {
+      if (hideEditable) {
+        if (entry.lastRunsKey !== '__hidden__') {
+          entry.editable.replaceChildren();
+          entry.lastRunsKey = '__hidden__';
+          this.highlights.invalidateBlock(block.id);
+        }
+      } else if (this.composingBlockId !== block.id) {
         const runsKey = JSON.stringify(block.runs);
         if (entry.lastRunsKey !== runsKey) {
           renderInlineRuns(entry.editable, block.runs);
@@ -578,10 +724,418 @@ export class CadratDomView {
     editable.dataset.blockId = block.id;
 
     row.append(marker, editable);
-    return { row, marker, editable, lastRunsKey: '', lastTypeKey: '' };
+    return {
+      row,
+      marker,
+      editable,
+      mediaSlot: null,
+      lastRunsKey: '',
+      lastTypeKey: '',
+      lastMediaKey: '',
+    };
   }
 
-  private updateMarker(marker: HTMLElement, block: BlockNode, orderedNum: number): void {
+  private ensureMediaSlot(entry: MountedBlock): HTMLElement {
+    if (!entry.mediaSlot) {
+      const slot = document.createElement('div');
+      slot.className = 'cadrat-block-media';
+      slot.setAttribute('contenteditable', 'false');
+      entry.row.insertBefore(slot, entry.editable);
+      entry.mediaSlot = slot;
+    }
+    return entry.mediaSlot;
+  }
+
+  private updateMediaSlot(entry: MountedBlock, block: BlockNode): boolean {
+    const needsSlot =
+      block.type === 'divider' ||
+      block.type === 'image' ||
+      block.type === 'table' ||
+      block.type === 'code' ||
+      block.type === 'math' ||
+      block.type === 'embed';
+
+    if (!needsSlot) {
+      if (entry.mediaSlot) {
+        entry.mediaSlot.remove();
+        entry.mediaSlot = null;
+        entry.lastMediaKey = '';
+        return true;
+      }
+      return false;
+    }
+
+    if (block.type === 'table') {
+      const table = normalizeTableData(block.attrs.table);
+      const rCount = table.rows.length;
+      const cCount = table.rows[0]?.length ?? 1;
+      const structKey = `table:${rCount}x${cCount}:${table.headerRow ? 1 : 0}:${JSON.stringify(table.colAligns ?? [])}`;
+      const slot = this.ensureMediaSlot(entry);
+
+      if (entry.lastMediaKey !== structKey || !slot.querySelector('.cadrat-table-wrapper')) {
+        slot.replaceChildren(this.buildTableWidget(block, table, slot));
+        entry.lastMediaKey = structKey;
+        return true;
+      }
+
+      // Incrementally patch cell text without tearing down active cell focus or composition.
+      const cells = slot.querySelectorAll<HTMLElement>('.cadrat-table-cell-editor');
+      for (const cell of cells) {
+        const r = Number(cell.dataset.row);
+        const c = Number(cell.dataset.col);
+        if (
+          this.composingTableCell &&
+          this.composingTableCell.blockId === block.id &&
+          this.composingTableCell.row === r &&
+          this.composingTableCell.col === c
+        ) {
+          continue;
+        }
+        const expected = table.rows[r]?.[c]?.text ?? '';
+        if (cell.textContent !== expected && !this.isEditingTableCell) {
+          cell.textContent = expected;
+        }
+      }
+      return false;
+    }
+
+    if (block.type === 'divider') {
+      const mediaKey = 'divider';
+      if (entry.lastMediaKey === mediaKey && entry.mediaSlot) return false;
+      const slot = this.ensureMediaSlot(entry);
+      const box = document.createElement('div');
+      box.className = 'cadrat-divider-box';
+      box.tabIndex = 0;
+      box.setAttribute('role', 'separator');
+      box.setAttribute('aria-label', 'Horizontal rule');
+      const hr = document.createElement('hr');
+      hr.className = 'cadrat-divider-line';
+      box.append(hr);
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const target = this.editor.splitBlock(block.id, 0, 0);
+          this.focusBlock(target.blockId, target.offset);
+        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+          e.preventDefault();
+          const target = this.editor.deleteBackward(block.id, 0, 0);
+          this.focusBlock(target.blockId, target.offset);
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const vis = this.computeVisibleBlocks(this.editor.getBlocks());
+          const idx = vis.findIndex((b) => b.id === block.id);
+          const next = e.key === 'ArrowDown' ? vis[idx + 1] : vis[idx - 1];
+          if (next) this.focusBlock(next.id, 0);
+        }
+      });
+      slot.replaceChildren(box);
+      entry.lastMediaKey = mediaKey;
+      return true;
+    }
+
+    if (block.type === 'image') {
+      const safeSrc = sanitizeMediaUrl(typeof block.attrs.src === 'string' ? block.attrs.src : undefined);
+      const alt = String(block.attrs.alt ?? '');
+      const title = String(block.attrs.title ?? '');
+      const width = block.attrs.width ?? '';
+      const align = String(block.attrs.align ?? '');
+      const mediaKey = `image:${safeSrc ?? ''}:${alt}:${title}:${width}:${align}`;
+      if (entry.lastMediaKey === mediaKey && entry.mediaSlot) return false;
+
+      const slot = this.ensureMediaSlot(entry);
+      const fig = document.createElement('figure');
+      fig.className = 'cadrat-image-figure';
+      if (align) fig.dataset.align = align;
+      if (safeSrc) {
+        const img = document.createElement('img');
+        img.className = 'cadrat-image-el';
+        img.src = safeSrc;
+        img.alt = alt;
+        if (title) img.title = title;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        if (typeof width === 'number' && width > 0) {
+          img.style.maxWidth = `${width}px`;
+        } else if (typeof width === 'string' && /^\d+(?:px|%)?$/.test(width.trim())) {
+          img.style.maxWidth = width.trim().match(/^\d+$/) ? `${width.trim()}px` : width.trim();
+        }
+        fig.append(img);
+      } else {
+        const placeholder = document.createElement('div');
+        placeholder.className = 'cadrat-media-placeholder';
+        placeholder.textContent = 'Invalid or missing image URL';
+        fig.append(placeholder);
+      }
+      slot.replaceChildren(fig);
+      entry.lastMediaKey = mediaKey;
+      return true;
+    }
+
+    if (block.type === 'code') {
+      const lang = String(block.attrs.language ?? '');
+      const mediaKey = `code:${lang}`;
+      const slot = this.ensureMediaSlot(entry);
+      const existingInput = slot.querySelector<HTMLInputElement>('.cadrat-code-lang-input');
+      if (existingInput && document.activeElement === existingInput) {
+        return false;
+      }
+      if (entry.lastMediaKey === mediaKey && existingInput) return false;
+
+      const bar = document.createElement('div');
+      bar.className = 'cadrat-code-header';
+      const label = document.createElement('span');
+      label.className = 'cadrat-code-badge';
+      label.textContent = 'CODE';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'cadrat-code-lang-input';
+      input.value = lang;
+      input.placeholder = 'language';
+      input.setAttribute('aria-label', 'Code block language');
+      input.addEventListener('change', () => {
+        this.editor.setCodeLanguage(block.id, input.value);
+      });
+      bar.append(label, input);
+      slot.replaceChildren(bar);
+      entry.lastMediaKey = mediaKey;
+      return true;
+    }
+
+    if (block.type === 'math') {
+      const mediaKey = 'math';
+      if (entry.lastMediaKey === mediaKey && entry.mediaSlot) return false;
+      const slot = this.ensureMediaSlot(entry);
+      const bar = document.createElement('div');
+      bar.className = 'cadrat-math-header';
+      const badge = document.createElement('span');
+      badge.className = 'cadrat-math-badge';
+      badge.textContent = 'TeX';
+      bar.append(badge);
+      slot.replaceChildren(bar);
+      entry.lastMediaKey = mediaKey;
+      return true;
+    }
+
+    // embed (video, audio, allowlisted iframe, bookmark fallback)
+    const reqKind = block.attrs.kind ?? 'bookmark';
+    const rawSrc = typeof block.attrs.src === 'string' ? block.attrs.src : undefined;
+    const sanitized = sanitizeEmbedUrl(rawSrc, reqKind);
+    const title = String(block.attrs.title ?? '');
+    const poster = sanitizeMediaUrl(typeof block.attrs.poster === 'string' ? block.attrs.poster : undefined);
+    const aspectRatio = String(block.attrs.aspectRatio ?? '');
+    const mediaKey = `embed:${sanitized?.resolvedKind ?? reqKind}:${sanitized?.url ?? ''}:${title}:${poster ?? ''}:${aspectRatio}`;
+    if (entry.lastMediaKey === mediaKey && entry.mediaSlot) return false;
+
+    const slot = this.ensureMediaSlot(entry);
+    const wrap = document.createElement('div');
+    wrap.className = 'cadrat-embed-box';
+    if (!sanitized) {
+      const ph = document.createElement('div');
+      ph.className = 'cadrat-media-placeholder';
+      ph.textContent = 'Invalid or missing embed URL';
+      wrap.append(ph);
+    } else if (sanitized.resolvedKind === 'video') {
+      const video = document.createElement('video');
+      video.className = 'cadrat-embed-video';
+      video.controls = true;
+      video.preload = 'metadata';
+      video.src = sanitized.url;
+      if (poster) video.poster = poster;
+      if (title) video.setAttribute('aria-label', title);
+      wrap.append(video);
+    } else if (sanitized.resolvedKind === 'audio') {
+      const audio = document.createElement('audio');
+      audio.className = 'cadrat-embed-audio';
+      audio.controls = true;
+      audio.preload = 'metadata';
+      audio.src = sanitized.url;
+      if (title) audio.setAttribute('aria-label', title);
+      wrap.append(audio);
+    } else if (sanitized.resolvedKind === 'embed') {
+      const frameWrap = document.createElement('div');
+      frameWrap.className = 'cadrat-embed-frame-wrap';
+      if (aspectRatio && /^\d+\s*\/\s*\d+$/.test(aspectRatio)) {
+        frameWrap.style.aspectRatio = aspectRatio;
+      }
+      const iframe = document.createElement('iframe');
+      iframe.className = 'cadrat-embed-iframe';
+      iframe.src = sanitized.url;
+      iframe.title = title || 'Embedded content';
+      iframe.loading = 'lazy';
+      iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+      iframe.setAttribute('referrerpolicy', 'no-referrer');
+      iframe.allowFullscreen = true;
+      frameWrap.append(iframe);
+      wrap.append(frameWrap);
+    } else {
+      const card = document.createElement('a');
+      card.className = 'cadrat-embed-bookmark';
+      card.href = sanitized.url;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+      const strong = document.createElement('strong');
+      strong.className = 'cadrat-embed-bookmark-title';
+      strong.textContent = title || sanitized.url;
+      const urlSpan = document.createElement('span');
+      urlSpan.className = 'cadrat-embed-bookmark-url';
+      urlSpan.textContent = sanitized.url;
+      card.append(strong, urlSpan);
+      wrap.append(card);
+    }
+    slot.replaceChildren(wrap);
+    entry.lastMediaKey = mediaKey;
+    return true;
+  }
+
+  private buildTableWidget(
+    block: BlockNode,
+    table: ReturnType<typeof normalizeTableData>,
+    slot: HTMLElement,
+  ): HTMLElement {
+    const container = document.createElement('div');
+    container.className = 'cadrat-table-block';
+
+    const controls = document.createElement('div');
+    controls.className = 'cadrat-table-controls';
+    const mkBtn = (label: string, title: string, onClick: () => void) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cadrat-table-btn';
+      btn.textContent = label;
+      btn.title = title;
+      btn.addEventListener('click', onClick);
+      return btn;
+    };
+    controls.append(
+      mkBtn('+ Row', 'Add row', () => this.editor.addTableRow(block.id)),
+      mkBtn('+ Col', 'Add column', () => this.editor.addTableColumn(block.id)),
+      mkBtn('− Row', 'Remove last row', () => this.editor.deleteTableRow(block.id, table.rows.length - 1)),
+      mkBtn('− Col', 'Remove last column', () => this.editor.deleteTableColumn(block.id, (table.rows[0]?.length ?? 1) - 1)),
+      mkBtn('Header', 'Toggle header row', () => this.editor.toggleTableHeaderRow(block.id)),
+    );
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'cadrat-table-wrapper';
+    wrapper.tabIndex = 0;
+    wrapper.setAttribute('role', 'region');
+    wrapper.setAttribute('aria-label', 'Editable table');
+
+    const tbl = document.createElement('table');
+    tbl.className = 'cadrat-table';
+    const thead = document.createElement('thead');
+    const tbody = document.createElement('tbody');
+    const colCount = table.rows[0]?.length ?? 1;
+
+    const focusCell = (r: number, c: number) => {
+      const cell = slot.querySelector<HTMLElement>(
+        `.cadrat-table-cell-editor[data-row="${r}"][data-col="${c}"]`,
+      );
+      if (cell) {
+        cell.focus();
+        setCaretInContainer(cell, (cell.textContent ?? '').length);
+      }
+    };
+
+    const makeCellEl = (rIdx: number, cIdx: number, isHeader: boolean) => {
+      const cellData = table.rows[rIdx]?.[cIdx] ?? { text: '' };
+      const cellEl = document.createElement(isHeader ? 'th' : 'td');
+      const align = table.colAligns?.[cIdx];
+      if (align) cellEl.style.textAlign = align;
+      if (cellData.colspan && cellData.colspan > 1) cellEl.colSpan = cellData.colspan;
+      if (cellData.rowspan && cellData.rowspan > 1) cellEl.rowSpan = cellData.rowspan;
+
+      const editorDiv = document.createElement('div');
+      editorDiv.className = 'cadrat-table-cell-editor';
+      editorDiv.setAttribute('contenteditable', 'plaintext-only');
+      editorDiv.setAttribute('spellcheck', 'false');
+      editorDiv.dataset.tableBlockId = block.id;
+      editorDiv.dataset.row = String(rIdx);
+      editorDiv.dataset.col = String(cIdx);
+      editorDiv.textContent = cellData.text;
+
+      editorDiv.addEventListener('compositionstart', () => {
+        this.composingTableCell = { blockId: block.id, row: rIdx, col: cIdx };
+      });
+      editorDiv.addEventListener('compositionend', () => {
+        this.composingTableCell = null;
+        this.isEditingTableCell = true;
+        try {
+          this.editor.setTableCell(block.id, rIdx, cIdx, editorDiv.textContent ?? '');
+        } finally {
+          this.isEditingTableCell = false;
+        }
+      });
+      editorDiv.addEventListener('input', () => {
+        if (this.composingTableCell) return;
+        this.isEditingTableCell = true;
+        try {
+          this.editor.setTableCell(block.id, rIdx, cIdx, editorDiv.textContent ?? '');
+        } finally {
+          this.isEditingTableCell = false;
+        }
+      });
+      editorDiv.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const curRows = this.editor.getBlock(block.id)?.attrs.table?.rows.length ?? table.rows.length;
+          if (e.shiftKey) {
+            if (cIdx > 0) focusCell(rIdx, cIdx - 1);
+            else if (rIdx > 0) focusCell(rIdx - 1, colCount - 1);
+          } else {
+            if (cIdx + 1 < colCount) {
+              focusCell(rIdx, cIdx + 1);
+            } else if (rIdx + 1 < curRows) {
+              focusCell(rIdx + 1, 0);
+            } else {
+              this.editor.addTableRow(block.id);
+              requestAnimationFrame(() => focusCell(rIdx + 1, 0));
+            }
+          }
+          return;
+        }
+        const mod = e.metaKey || e.ctrlKey;
+        if (mod && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) this.editor.redo();
+          else this.editor.undo();
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          editorDiv.blur();
+        }
+      });
+
+      cellEl.append(editorDiv);
+      return cellEl;
+    };
+
+    for (let rIdx = 0; rIdx < table.rows.length; rIdx++) {
+      const tr = document.createElement('tr');
+      const isHeader = Boolean(table.headerRow && rIdx === 0);
+      for (let cIdx = 0; cIdx < colCount; cIdx++) {
+        tr.append(makeCellEl(rIdx, cIdx, isHeader));
+      }
+      if (isHeader) {
+        thead.append(tr);
+      } else {
+        tbody.append(tr);
+      }
+    }
+
+    if (thead.childElementCount > 0) tbl.append(thead);
+    tbl.append(tbody);
+    wrapper.append(tbl);
+    container.append(controls, wrapper);
+    return container;
+  }
+
+  private updateMarker(
+    marker: HTMLElement,
+    block: BlockNode,
+    orderedNum: number,
+    depth: number,
+  ): void {
     const children: Node[] = [];
     if (this.showAnchorLabels) {
       const anchor = document.createElement('span');
@@ -593,7 +1147,7 @@ export class CadratDomView {
     if (block.type === 'bullet') {
       const dot = document.createElement('span');
       dot.className = 'cadrat-bullet-dot';
-      dot.textContent = '•';
+      dot.textContent = depth % 3 === 0 ? '•' : depth % 3 === 1 ? '◦' : '▪';
       children.push(dot);
     } else if (block.type === 'ordered') {
       const num = document.createElement('span');
@@ -610,10 +1164,23 @@ export class CadratDomView {
         this.editor.toggleTaskChecked(block.id);
       });
       children.push(cb);
+    } else if (block.type === 'details') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cadrat-details-toggle';
+      const isOpen = block.attrs.open !== false;
+      btn.setAttribute('aria-expanded', String(isOpen));
+      btn.setAttribute('aria-label', isOpen ? 'Collapse section' : 'Expand section');
+      btn.textContent = '▾';
+      btn.addEventListener('click', () => {
+        this.editor.toggleDetailsOpen(block.id);
+      });
+      children.push(btn);
     } else if (block.type === 'callout') {
+      const tone = String(block.attrs.tone ?? 'info');
       const badge = document.createElement('span');
-      badge.className = 'cadrat-callout-badge';
-      badge.textContent = block.attrs.tone === 'warning' ? '!' : 'i';
+      badge.className = `cadrat-callout-badge tone-${tone}`;
+      badge.textContent = CALLOUT_BADGES[tone] ?? 'i';
       children.push(badge);
     } else if (block.type === 'scene-beat') {
       const beat = document.createElement('span');
@@ -902,7 +1469,7 @@ export class CadratDomView {
 
     const parsed = html
       ? parseClipboardHtml(html)
-      : plain.includes('\n') || /^(#{1,3} |[-*] |\d+\. |> )/.test(plain)
+      : plain.includes('\n') || PLAIN_MD_PASTE_RE.test(plain)
         ? parseMarkdownToBlocks(plain)
         : [{ type: 'paragraph' as const, attrs: {}, runs: [{ text: plain }], text: plain }];
 
@@ -980,6 +1547,14 @@ export class CadratDomView {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
+    // Let table cell and divider handlers manage their own keys.
+    if (
+      e.target instanceof HTMLElement &&
+      (e.target.closest('.cadrat-table-cell-editor') || e.target.closest('.cadrat-divider-box'))
+    ) {
+      return;
+    }
+
     // Tab / Escape shortcut for ready inline_ghost proposal
     if (this.proposalStore && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       const ghost = this.proposalStore
@@ -1004,9 +1579,106 @@ export class CadratDomView {
       return;
     }
 
+    const activeEl = this.findEditable(e.target);
+    const activeBlockId = activeEl?.dataset.blockId ?? null;
+    const activeBlock = activeBlockId ? this.editor.getBlock(activeBlockId) : null;
     const mod = e.metaKey || e.ctrlKey;
+
+    // Special Enter handling for Shift+Enter hard break and code/math multiline editing.
+    // Plain Enter in normal blocks stays handled by beforeinput to preserve cross-engine parity.
+    if (
+      e.key === 'Enter' &&
+      !e.isComposing &&
+      !this.composingBlockId &&
+      activeBlockId &&
+      activeBlock
+    ) {
+      const sel = this.getSelection();
+      const start = sel?.blockId === activeBlockId ? sel.start : 0;
+      const end = sel?.blockId === activeBlockId ? sel.end : 0;
+
+      if (e.shiftKey && !mod) {
+        e.preventDefault();
+        const target = this.editor.insertHardBreak(activeBlockId, start, end);
+        this.focusBlock(target.blockId, target.offset);
+        return;
+      }
+
+      if (activeBlock.type === 'code' || activeBlock.type === 'math') {
+        e.preventDefault();
+        if (mod) {
+          const nextId = this.editor.insertBlockAfter(activeBlockId, { type: 'paragraph' });
+          this.focusBlock(nextId, 0);
+          return;
+        }
+        if (start === end && start === activeBlock.length && activeBlock.text.endsWith('\n')) {
+          this.editor.store.deleteText(activeBlockId, activeBlock.length - 1, 1, false, 'exit-code');
+          const nextId = this.editor.store.createBlock('', {
+            type: 'paragraph',
+            parentId: activeBlock.parentId,
+            index: activeBlock.index + 1,
+            commit: false,
+            origin: 'exit-code',
+          });
+          this.editor.store.commit('exit-code');
+          this.focusBlock(nextId, 0);
+          return;
+        }
+        const target = this.editor.insertHardBreak(activeBlockId, start, end);
+        this.focusBlock(target.blockId, target.offset);
+        return;
+      }
+    }
+
+    // Tab / Shift+Tab for indentation or 2-space indent inside code/math
+    if (
+      e.key === 'Tab' &&
+      !mod &&
+      !e.altKey &&
+      !e.isComposing &&
+      !this.composingBlockId &&
+      activeBlockId &&
+      activeBlock
+    ) {
+      e.preventDefault();
+      const sel = this.getSelection();
+      const start = sel?.blockId === activeBlockId ? sel.start : 0;
+      const end = sel?.blockId === activeBlockId ? sel.end : 0;
+      if (activeBlock.type === 'code' || activeBlock.type === 'math') {
+        const target = this.editor.insertText(activeBlockId, start, end, '  ');
+        this.focusBlock(target.blockId, target.offset);
+        return;
+      }
+      if (e.shiftKey) {
+        if (this.editor.outdentBlock(activeBlockId)) {
+          this.focusBlock(activeBlockId, start);
+        }
+      } else if (this.editor.indentBlock(activeBlockId)) {
+        this.focusBlock(activeBlockId, start);
+      }
+      return;
+    }
+
     if (mod) {
       const k = e.key.toLowerCase();
+      if (e.altKey && k >= '1' && k <= '6') {
+        const sel = this.getSelection();
+        if (sel) {
+          e.preventDefault();
+          this.editor.setHeading(sel.blockId, Number(k) as HeadingLevel);
+          this.focusBlock(sel.blockId, sel.start);
+          return;
+        }
+      }
+      if (e.altKey && k === '0') {
+        const sel = this.getSelection();
+        if (sel) {
+          e.preventDefault();
+          this.editor.setBlockType(sel.blockId, 'paragraph', {});
+          this.focusBlock(sel.blockId, sel.start);
+          return;
+        }
+      }
       if (k === 'b') {
         e.preventDefault();
         this.toggleMarkOnSelection('bold');
@@ -1017,9 +1689,34 @@ export class CadratDomView {
         this.toggleMarkOnSelection('italic');
         return;
       }
+      if (k === 'u') {
+        e.preventDefault();
+        this.toggleMarkOnSelection('underline');
+        return;
+      }
       if (k === 'e') {
         e.preventDefault();
         this.toggleMarkOnSelection('code');
+        return;
+      }
+      if (e.shiftKey && (k === 's' || k === 'x')) {
+        e.preventDefault();
+        this.toggleMarkOnSelection('strike');
+        return;
+      }
+      if (e.shiftKey && k === 'h') {
+        e.preventDefault();
+        this.toggleMarkOnSelection('highlight');
+        return;
+      }
+      if (k === ',') {
+        e.preventDefault();
+        this.toggleMarkOnSelection('subscript');
+        return;
+      }
+      if (k === '.') {
+        e.preventDefault();
+        this.toggleMarkOnSelection('superscript');
         return;
       }
       if (k === 'z') {

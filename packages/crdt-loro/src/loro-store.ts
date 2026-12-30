@@ -52,12 +52,32 @@ function parseJsonObject<T>(raw: unknown, fallback: T): T {
   }
 }
 
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(',')}]`;
+  const rec = value as Record<string, unknown>;
+  const keys = Object.keys(rec)
+    .filter((k) => rec[k] !== undefined)
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(rec[k])}`).join(',')}}`;
+}
+
 function deltaAttributesToMarks(attrs?: Record<string, unknown>): InlineMarks | undefined {
   if (!attrs) return undefined;
   const marks: InlineMarks = {};
   if (attrs.bold === true) marks.bold = true;
   if (attrs.italic === true) marks.italic = true;
+  if (attrs.strike === true) marks.strike = true;
+  if (attrs.underline === true) marks.underline = true;
   if (attrs.code === true) marks.code = true;
+  if (attrs.highlight === true) {
+    marks.highlight = true;
+  } else if (typeof attrs.highlight === 'string' && attrs.highlight.length > 0) {
+    marks.highlight = attrs.highlight;
+  }
+  if (attrs.subscript === true) marks.subscript = true;
+  if (attrs.superscript === true) marks.superscript = true;
+  if (typeof attrs.color === 'string' && attrs.color.length > 0) marks.color = attrs.color;
   if (typeof attrs.link === 'string' && attrs.link.length > 0) marks.link = attrs.link;
   if (typeof attrs.entity === 'string' && attrs.entity.length > 0) marks.entity = attrs.entity;
   return Object.keys(marks).length > 0 ? marks : undefined;
@@ -67,7 +87,11 @@ function toLoroFrontiers(frontier: FrontierSnapshot): { peer: PeerID; counter: n
   return frontier.map((f) => ({ peer: f.peer as PeerID, counter: f.counter }));
 }
 
-function readNodeSnapshot(node: LoroTreeNode, parentId: BlockId | undefined): BlockNode {
+function readNodeSnapshot(
+  node: LoroTreeNode,
+  parentId: BlockId | undefined,
+  depth: number,
+): BlockNode {
   const existing = node.data.get('content');
   const content = existing instanceof LoroText ? existing : null;
   const text = content ? content.toString() : '';
@@ -91,6 +115,7 @@ function readNodeSnapshot(node: LoroTreeNode, parentId: BlockId | undefined): Bl
     id: node.id,
     shortId: toShortId(node.id),
     parentId,
+    depth,
     index: node.index() ?? 0,
     type: parseBlockType(node.data.get('type')),
     attrs,
@@ -119,7 +144,13 @@ export class LoroCadratStore implements CadratStore {
     this.doc.configTextStyle({
       bold: { expand: 'after' },
       italic: { expand: 'after' },
+      strike: { expand: 'after' },
+      underline: { expand: 'after' },
       code: { expand: 'none' },
+      highlight: { expand: 'after' },
+      subscript: { expand: 'none' },
+      superscript: { expand: 'none' },
+      color: { expand: 'after' },
       link: { expand: 'none' },
       entity: { expand: 'none' },
     });
@@ -169,10 +200,10 @@ export class LoroCadratStore implements CadratStore {
     return node;
   }
 
-  private nodeToSnapshot(node: LoroTreeNode, parentId: BlockId | undefined): BlockNode {
+  private nodeToSnapshot(node: LoroTreeNode, parentId: BlockId | undefined, depth: number): BlockNode {
     // Ensure container exists on live nodes before reading.
     this.getTextContainer(node);
-    return readNodeSnapshot(node, parentId);
+    return readNodeSnapshot(node, parentId, depth);
   }
 
   createBlock(text: string, options: CreateBlockOptions = {}): BlockId {
@@ -255,7 +286,13 @@ export class LoroCadratStore implements CadratStore {
     if (cached) return cached;
     const node = this.tree.getNodeByID(blockId as TreeID);
     if (!node || node.isDeleted()) return null;
-    const snap = this.nodeToSnapshot(node, node.parent()?.id);
+    let depth = 0;
+    let curParent = node.parent();
+    while (curParent) {
+      depth++;
+      curParent = curParent.parent();
+    }
+    const snap = this.nodeToSnapshot(node, node.parent()?.id, depth);
     this.blockCache.set(blockId, snap);
     return snap;
   }
@@ -275,20 +312,20 @@ export class LoroCadratStore implements CadratStore {
     }
     const out: BlockNode[] = [];
     const ids: BlockId[] = [];
-    const visit = (nodes: LoroTreeNode[], parentId: BlockId | undefined) => {
+    const visit = (nodes: LoroTreeNode[], parentId: BlockId | undefined, depth: number) => {
       for (const node of nodes) {
         if (node.isDeleted()) continue;
-        const snap = this.nodeToSnapshot(node, parentId);
+        const snap = this.nodeToSnapshot(node, parentId, depth);
         this.blockCache.set(node.id, snap);
         ids.push(node.id);
         out.push(snap);
         const children = node.children();
         if (children && children.length > 0) {
-          visit(children, node.id);
+          visit(children, node.id, depth + 1);
         }
       }
     };
-    visit(this.tree.roots(), undefined);
+    visit(this.tree.roots(), undefined, 0);
     this.orderedIds = ids;
     this.blocksCache = out;
     return out.slice();
@@ -438,17 +475,17 @@ export class LoroCadratStore implements CadratStore {
     const forked = this.doc.forkAt(toLoroFrontiers(frontier));
     const forkedTree = forked.getTree('blocks');
     const out: BlockNode[] = [];
-    const visit = (nodes: LoroTreeNode[], parentId: BlockId | undefined) => {
+    const visit = (nodes: LoroTreeNode[], parentId: BlockId | undefined, depth: number) => {
       for (const node of nodes) {
         if (node.isDeleted()) continue;
-        out.push(readNodeSnapshot(node, parentId));
+        out.push(readNodeSnapshot(node, parentId, depth));
         const children = node.children();
         if (children && children.length > 0) {
-          visit(children, node.id);
+          visit(children, node.id, depth + 1);
         }
       }
     };
-    visit(forkedTree.roots(), undefined);
+    visit(forkedTree.roots(), undefined, 0);
     return out;
   }
 
@@ -463,7 +500,11 @@ export class LoroCadratStore implements CadratStore {
       const a = afterMap.get(b.id);
       if (!a) {
         entries.push({ kind: 'removed', blockId: b.id, beforeText: b.text });
-      } else if (a.text !== b.text || a.type !== b.type) {
+      } else if (
+        a.text !== b.text ||
+        a.type !== b.type ||
+        stableStringify(a.attrs) !== stableStringify(b.attrs)
+      ) {
         entries.push({
           kind: 'modified',
           blockId: b.id,

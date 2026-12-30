@@ -1,9 +1,16 @@
 import type { CadratEditor } from './editor.js';
-import type { BlockAttrs, BlockNode } from './types.js';
+import { createDefaultTableData } from './table-utils.js';
+import type { BlockAttrs, BlockNode, CalloutTone } from './types.js';
+
+export type BlockSchemaGroup = 'text' | 'list' | 'container' | 'media' | 'void' | 'structured';
 
 export interface BlockSchemaSpec {
   type: string;
   label: string;
+  group?: BlockSchemaGroup;
+  isVoid?: boolean;
+  supportsChildren?: boolean;
+  multiline?: boolean;
   defaultAttrs?: BlockAttrs;
   shortcut?: RegExp;
   toMarkdown?: (block: BlockNode) => string;
@@ -18,14 +25,57 @@ export interface CadratPlugin {
   commands?: Record<string, PluginCommand>;
 }
 
+const VALID_CALLOUT_TONES = new Set<CalloutTone>(['info', 'warning', 'tip', 'danger', 'note']);
+
 const BUILTIN_SCHEMAS: BlockSchemaSpec[] = [
-  { type: 'paragraph', label: 'Paragraph' },
-  { type: 'heading', label: 'Heading', defaultAttrs: { level: 1 } },
-  { type: 'bullet', label: 'Bullet List' },
-  { type: 'ordered', label: 'Ordered List' },
-  { type: 'task', label: 'Task Item', defaultAttrs: { checked: false } },
-  { type: 'quote', label: 'Quote' },
-  { type: 'code', label: 'Code Block' },
+  { type: 'paragraph', label: 'Paragraph', group: 'text' },
+  { type: 'heading', label: 'Heading', group: 'text', defaultAttrs: { level: 1 } },
+  { type: 'bullet', label: 'Bullet List', group: 'list', supportsChildren: true },
+  { type: 'ordered', label: 'Ordered List', group: 'list', supportsChildren: true },
+  {
+    type: 'task',
+    label: 'Task Item',
+    group: 'list',
+    supportsChildren: true,
+    defaultAttrs: { checked: false },
+  },
+  { type: 'quote', label: 'Quote', group: 'container', supportsChildren: true, multiline: true },
+  { type: 'code', label: 'Code Block', group: 'text', multiline: true },
+  { type: 'divider', label: 'Divider', group: 'void', isVoid: true },
+  { type: 'image', label: 'Image', group: 'media', defaultAttrs: { src: '', alt: '' } },
+  {
+    type: 'table',
+    label: 'Table',
+    group: 'structured',
+    defaultAttrs: { table: createDefaultTableData(3, 3, true) },
+  },
+  {
+    type: 'details',
+    label: 'Details',
+    group: 'container',
+    supportsChildren: true,
+    defaultAttrs: { open: true },
+  },
+  {
+    type: 'callout',
+    label: 'Callout',
+    group: 'container',
+    supportsChildren: true,
+    defaultAttrs: { tone: 'info' },
+  },
+  {
+    type: 'math',
+    label: 'Math Block',
+    group: 'text',
+    multiline: true,
+    defaultAttrs: { display: 'block' },
+  },
+  {
+    type: 'embed',
+    label: 'Embed',
+    group: 'media',
+    defaultAttrs: { kind: 'bookmark', src: '' },
+  },
 ];
 
 export class CadratSchemaRegistry {
@@ -92,6 +142,8 @@ export const calloutPlugin: CadratPlugin = {
     {
       type: 'callout',
       label: 'Callout',
+      group: 'container',
+      supportsChildren: true,
       defaultAttrs: { tone: 'info' },
       shortcut: /^::: $/,
       toMarkdown: (block) => `> [!${String(block.attrs.tone ?? 'info').toUpperCase()}] ${block.text}`,
@@ -99,8 +151,10 @@ export const calloutPlugin: CadratPlugin = {
   ],
   commands: {
     setCalloutTone(editor, blockId, tone) {
-      if (typeof blockId !== 'string' || (tone !== 'info' && tone !== 'warning')) return;
-      editor.store.updateBlockAttrs(blockId, { tone }, true, 'plugin:callout-tone');
+      if (typeof blockId !== 'string' || typeof tone !== 'string' || !VALID_CALLOUT_TONES.has(tone as CalloutTone)) {
+        return;
+      }
+      editor.store.updateBlockAttrs(blockId, { tone: tone as CalloutTone }, true, 'plugin:callout-tone');
     },
   },
 };
