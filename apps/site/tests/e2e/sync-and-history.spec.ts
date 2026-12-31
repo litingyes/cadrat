@@ -39,13 +39,13 @@ test('Stage 5 multi-tab BroadcastChannel sync, presence, and Frontier time-trave
     p.on('pageerror', (e) => errors.push(e.message));
   }
 
-  await page1.goto(`/?room=${room}`);
+  await page1.goto(`/playground?room=${room}`);
   await page1.waitForFunction(() => Boolean((window as unknown as SyncWin).__cadratWorkbench), undefined, {
     timeout: 15_000,
   });
   await page1.evaluate(() => (window as unknown as SyncWin).__cadratWorkbench!.resetDemo());
 
-  await page2.goto(`/?room=${room}`);
+  await page2.goto(`/playground?room=${room}`);
   await page2.waitForFunction(() => Boolean((window as unknown as SyncWin).__cadratWorkbench), undefined, {
     timeout: 15_000,
   });

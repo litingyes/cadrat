@@ -24,7 +24,7 @@ test('Stage 6 slash menu, selection action bar, BYOK streaming AI, and abort', a
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await page.goto('/');
+  await page.goto('/playground');
   await page.waitForFunction(() => Boolean((window as unknown as AiWin).__cadratWorkbench), undefined, {
     timeout: 15_000,
   });

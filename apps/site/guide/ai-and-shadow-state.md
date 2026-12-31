@@ -41,7 +41,7 @@ Supported proposal kinds:
 - `propose_range_edit`
 - `emit_diagnostic` (supports optional `quickFix?: { label, replacement, reason? }`)
 
-In `apps/workbench`, clicking a diagnostic's **一键修复** button turns `d.quickFix` into a reviewable `inline_patch` proposal so every automated fix still passes through explicit human approval and single-step Undo.
+In the Playground (`/playground`), clicking a diagnostic's **一键修复** button turns `d.quickFix` into a reviewable `inline_patch` proposal so every automated fix still passes through explicit human approval and single-step Undo.
 
 ## Shadow State & Domain Linter Bus
 
@@ -65,4 +65,4 @@ In `apps/workbench`, clicking a diagnostic's **一键修复** button turns `d.qu
 - `createLocalDemoProvider({ chunkDelayMs? })` (zero-key deterministic offline generator)
 - `streamProposalFromProvider(store, proposals, provider, options)`: Pins proposals with CRDT anchors, handles mid-stream non-overlapping rebase and overlapping `conflict` states, and guarantees zero CRDT/Undo residue on `AbortController.abort()`.
 
-In `apps/workbench`, BYOK credentials stay strictly in React memory and are never written to IndexedDB, CRDT history, or `.cadrat/` sidecars.
+In the Playground (`/playground`), BYOK credentials stay strictly in React memory and are never written to IndexedDB, CRDT history, or `.cadrat/` sidecars.

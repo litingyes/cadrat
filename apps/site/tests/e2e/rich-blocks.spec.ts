@@ -60,7 +60,7 @@ test('Tiptap-parity built-in blocks, inline marks, nesting, table, and details a
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  await page.goto('/');
+  await page.goto('/playground');
   await page.waitForFunction(() => Boolean((window as unknown as RichWin).__cadratWorkbench), undefined, {
     timeout: 15_000,
   });

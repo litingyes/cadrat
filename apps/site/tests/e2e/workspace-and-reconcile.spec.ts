@@ -28,7 +28,7 @@ test('Stage 7 multi-chapter shared FictionBible and surgical external Markdown r
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await page.goto('/');
+  await page.goto('/playground');
   await page.waitForFunction(() => Boolean((window as unknown as WsWin).__cadratWorkbench), undefined, {
     timeout: 15_000,
   });

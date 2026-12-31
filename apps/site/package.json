@@ -17,12 +17,19 @@
     "@cadrat/crdt-loro": "workspace:*",
     "@cadrat/dom": "workspace:*",
     "@cadrat/io-markdown": "workspace:*",
+    "@cadrat/react": "workspace:*",
     "@cadrat/state": "workspace:*",
+    "@cadrat/storage": "workspace:*",
+    "@cadrat/sync": "workspace:*",
     "@cadrat/wc": "workspace:*",
-    "loro-crdt": "^1.21.4"
+    "loro-crdt": "^1.21.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "vite-plugin-wasm": "^3.6.0",
     "vitepress": "2.0.0-alpha.21",
     "vue": "^3.5.43",

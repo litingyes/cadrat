@@ -10,8 +10,8 @@ hero:
       text: Get Started
       link: /guide/getting-started
     - theme: alt
-      text: Try Live Demo
-      link: /demo/
+      text: Open Playground
+      link: /playground
     - theme: alt
       text: Packages & Benchmarks
       link: /guide/packages-and-benchmarks
@@ -26,3 +26,23 @@ features:
   - title: Plugins, Storage & Virtual Scroll
     details: Schema plugin registry with per-block error boundaries, dual-track .md + .cadrat/ sidecar persistence, and 1,500-block (~110k-char) virtual windowing at ~17 ms P95.
 ---
+
+## Architecture at a Glance
+
+Cadrat decouples collaborative document state, semantic reasoning, streaming AI proposals, and native DOM rendering into four independent layers:
+
+- **Layer 1 — CRDT Document Kernel (`@cadrat/core`, `@cadrat/crdt-loro`)**: Movable block tree, Peritext-style rich text, stable base64 cursor anchors, and Frontier time-travel backed by Loro CRDT.
+- **Layer 2 — Shadow State & Domain Linter Bus (`@cadrat/state`)**: Incremental Web Worker projection connecting prose to structured domain state with anchored continuity diagnostics and forward state-diff proposals.
+- **Layer 3 — AI Proposal Protocol (`@cadrat/ai`)**: Anchored Markdown (`[b:shortId]`) serialization, isolated streaming proposals (`inline_ghost`, `inline_patch`, `block_patch`), optimistic rebase, and conflict detection.
+- **Layer 4 — Native Web View (`@cadrat/dom`, `@cadrat/wc`, `@cadrat/react`)**: Per-block `contenteditable="plaintext-only"` with `beforeinput`, `CSS Custom Highlight API` overlays with zero DOM mutations, and virtual windowing for 50k+ character documents.
+
+## Quick Start
+
+```bash
+pnpm install
+pnpm verify
+pnpm dev:site
+```
+
+Explore the [Getting Started guide](/guide/getting-started), test the full workbench in the [Playground](/playground), or review measured numbers in [Packages & Benchmarks](/guide/packages-and-benchmarks).
+

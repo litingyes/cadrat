@@ -34,7 +34,7 @@ test('Stage 4 quantitative SLA benchmarks across engines', async ({ page, browse
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  await page.goto('/');
+  await page.goto('/playground');
   await page.waitForFunction(
     () => Boolean((window as unknown as BenchmarkWindow).__cadratWorkbench),
     undefined,

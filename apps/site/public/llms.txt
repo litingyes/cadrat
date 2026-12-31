@@ -1,0 +1,35 @@
+# Cadrat
+
+> A framework-agnostic, CRDT-native block editor kernel built on modern Web standards for human-in-the-loop AI editing and real-time collaboration.
+
+Cadrat separates document state, semantic continuity reasoning, streaming AI proposals, and DOM rendering into four decoupled layers:
+
+1. **Layer 1 — CRDT Document Kernel (`@cadrat/crdt-loro`, `@cadrat/core`)**: Loro CRDT movable block tree, Peritext-style inline marks, stable base64 cursor anchors, Frontier time-travel, and undo/redo.
+2. **Layer 2 — Shadow State & Domain Linter Bus (`@cadrat/state`)**: Worker-side incremental projection connecting prose to structured domain state (e.g. `FictionBible`) with anchored diagnostics and forward state-diff proposals.
+3. **Layer 3 — AI Native Protocol & Proposal Layer (`@cadrat/ai`)**: Anchored Markdown serialization (`[b:shortId]`), isolated streaming proposals (`inline_ghost`, `inline_patch`, `block_patch`), optimistic rebase, conflict detection, and BYOK streaming providers.
+4. **Layer 4 — Native Web View & Zero-DOM Overlay (`@cadrat/dom`, `@cadrat/wc`, `@cadrat/react`)**: Per-block `contenteditable="plaintext-only"` + `beforeinput`, IME composition sandbox, `CSS Custom Highlight API` decorations with zero DOM mutations, `moveBefore()` progressive enhancement, and 1,500-block virtual windowing.
+
+## Packages
+
+- `@cadrat/core` — Runtime-agnostic block editor kernel (zero DOM, zero framework, zero CRDT vendor deps)
+- `@cadrat/crdt-loro` — Loro CRDT adapter, Frontier time-travel, and `EphemeralStore` presence
+- `@cadrat/sync` — BroadcastChannel, WebSocket, and MemorySyncHub multiplayer sync
+- `@cadrat/ai` — Isolated Proposal store, streaming providers, context extraction, and Agent tools
+- `@cadrat/state` — `ShadowStateBus`, Worker transport protocol, and continuity projector
+- `@cadrat/io-markdown` — Sanitized clipboard HTML parser, GFM Markdown I/O, and atomic paste
+- `@cadrat/storage` — Dual-track `.md` + `.cadrat/` sidecar serialization and IndexedDB persistence
+- `@cadrat/dom` — Native Web standards view, CSS Custom Highlight manager, and virtual windowing
+- `@cadrat/wc` — Light DOM `<cadrat-editor>` custom element
+- `@cadrat/react` — React 18/19 hooks and `CadratEditorView` wrapper
+
+## Documentation & Interactive Pages
+
+- [Getting Started](https://cadrat.dev/guide/getting-started): Packages, browser baseline, local setup, and deployment.
+- [Architecture](https://cadrat.dev/guide/architecture): Four-layer CRDT, Shadow State, AI Proposal, and DOM design.
+- [AI Proposals & Shadow State](https://cadrat.dev/guide/ai-and-shadow-state): Anchored Markdown, optimistic rebase, and Worker-side domain linters.
+- [Sync & Frontier Time-Travel](https://cadrat.dev/guide/sync-and-time-travel): Multi-tab sync, WebSocket transport, and checkpoint diffs.
+- [Plugins, Storage & Virtual Windowing](https://cadrat.dev/guide/plugins-and-storage): Plugin registry, dual-track persistence, and 1,500-block virtual scrolling.
+- [Packages & Benchmarks (v1.0)](https://cadrat.dev/guide/packages-and-benchmarks): Measured latency, size reduction, and 5-peer chaos convergence.
+- [Playground (Workbench)](https://cadrat.dev/playground): Full interactive React 19 workbench with Web Worker Shadow State and 1,500-block stress test.
+- [Web Component & Dual-Peer Demo](https://cadrat.dev/demo/): Compact `<cadrat-editor>` demo with live Loro replica sync.
+- [GitHub Repository](https://github.com/litingyes/cadrat): Source code, tests, and issue tracker.

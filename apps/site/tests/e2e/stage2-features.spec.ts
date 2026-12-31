@@ -54,11 +54,7 @@ interface Stage2DemoHandle {
   getLastSlash: () => { blockId: string; query: string } | null;
 }
 
-declare global {
-  interface Window {
-    __cadratDemo?: Stage2DemoHandle;
-  }
-}
+type Stage2Win = { __cadratDemo?: Stage2DemoHandle };
 
 test('Stage 2 features work end-to-end inside <cadrat-editor> across engines', async ({ page }) => {
   const pageErrors: string[] = [];
@@ -69,7 +65,7 @@ test('Stage 2 features work end-to-end inside <cadrat-editor> across engines', a
   });
 
   await page.goto('/demo');
-  await page.waitForFunction(() => Boolean(window.__cadratDemo), undefined, { timeout: 15_000 });
+  await page.waitForFunction(() => Boolean((window as unknown as Stage2Win).__cadratDemo), undefined, { timeout: 15_000 });
 
   // 1. Custom Element mounted in Light DOM
   const customElCount = await page.locator('cadrat-editor').count();
@@ -77,7 +73,7 @@ test('Stage 2 features work end-to-end inside <cadrat-editor> across engines', a
 
   // 2. Dirty HTML paste sanitizes scripts/javascript links, handles Google Docs <b style="font-weight:normal">, undoes in 1 step
   const pasteRes = await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage2Win).__cadratDemo!;
     const blocksBefore = d.editor.getBlocks().length;
     const target = d.editor.getBlocks()[1]!;
     d.view.focusBlock(target.id, target.text.length);
@@ -110,7 +106,7 @@ test('Stage 2 features work end-to-end inside <cadrat-editor> across engines', a
     });
     obs.observe(surface, { childList: true, subtree: true, characterData: true });
 
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage2Win).__cadratDemo!;
     const b1 = d.editor.getBlocks()[1]!;
     d.presenceB.setLocalPresence({
       name: '苏晚照',
@@ -145,7 +141,7 @@ test('Stage 2 features work end-to-end inside <cadrat-editor> across engines', a
 
   // Rebase on non-overlapping prefix edit & single-step Undo on Accept
   const rebaseRes = await page.evaluate(({ proposalId, blockId }) => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage2Win).__cadratDemo!;
     d.editor.store.insertText(blockId, 0, '【批注】');
     const ready = d.proposals.finishStreaming(proposalId);
     const beforeAccept = d.editor.getBlocks().find((b) => b.id === blockId)!.text;
@@ -162,16 +158,16 @@ test('Stage 2 features work end-to-end inside <cadrat-editor> across engines', a
 
   // 4. Shadow State Fiction Continuity Loop: error exists -> plot heals -> StateDiff Accept clears error!
   const beforeHealHasErr = await page.evaluate(() =>
-    window.__cadratDemo!.editor.getDiagnostics().some((d) => d.ruleId === 'fiction/injury-contradiction'),
+    (window as unknown as Stage2Win).__cadratDemo!.editor.getDiagnostics().some((d) => d.ruleId === 'fiction/injury-contradiction'),
   );
   expect(beforeHealHasErr).toBe(true);
 
   await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage2Win).__cadratDemo!;
     d.editor.store.createBlock('林渊调息三日，左肩暗伤终于痊愈。');
   });
   const afterHealPlot = await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage2Win).__cadratDemo!;
     const pending = d.shadowBus.getSnapshot().pendingDiffs;
     const heal = pending.find((x) => x.field === 'status');
     if (heal) d.shadowBus.acceptStateDiff(heal.id);
@@ -187,13 +183,13 @@ test('Stage 2 features work end-to-end inside <cadrat-editor> across engines', a
 
   // 5. Headless Slash Trigger ("/")
   await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage2Win).__cadratDemo!;
     const id = d.editor.store.createBlock('');
     d.view.focusBlock(id, 0);
   });
   await page.keyboard.insertText('/');
   await page.keyboard.insertText('b');
-  const slash = await page.evaluate(() => window.__cadratDemo!.getLastSlash());
+  const slash = await page.evaluate(() => (window as unknown as Stage2Win).__cadratDemo!.getLastSlash());
   expect(slash?.query).toBe('b');
 
   expect(pageErrors).toEqual([]);

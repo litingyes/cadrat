@@ -9,8 +9,8 @@ node_modules/
 # Build outputs
 dist/
 build/
-.vitepress/cache/
-.vitepress/dist/
+**/.vitepress/cache/
+**/.vitepress/dist/
 
 # Test & Playwright outputs
 test-results/

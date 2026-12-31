@@ -298,10 +298,9 @@ export function App() {
     const peerNum = BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000));
     const peerId = `tab-${peerNum.toString(36)}`;
     const store = new LoroCadratStore({ peerId: peerNum });
-    const presence = new LoroPresenceStore(peerId);
     const editor = new CadratEditor(store, { plugins: [calloutPlugin, sceneBeatPlugin] });
     const proposals = new CadratProposalStore(store);
-    return { store, presence, peerId, editor, proposals };
+    return { store, peerId, editor, proposals };
   }, []);
 
   const busRef = useRef<ShadowStateBus<FictionBible> | null>(null);
@@ -311,11 +310,18 @@ export function App() {
     let cancelled = false;
     const adapter = new IndexedDbPersistenceAdapter<FictionBible>();
     adapterRef.current = adapter;
+    const presence = new LoroPresenceStore(runtime.peerId);
+    let unsubPresence: (() => void) | undefined;
+    let unsubSyncStatus: (() => void) | undefined;
 
     const init = async () => {
       let initialBible = createDefaultFictionBible();
       try {
         const saved = await adapter.load(DOC_ID);
+        if (cancelled) return;
+        for (const b of runtime.store.getBlocks()) {
+          runtime.store.deleteBlock(b.id, false, 'init-reset');
+        }
         if (saved) {
           const loaded = importDualTrack(runtime.store, saved);
           if (loaded.shadowState) {
@@ -327,6 +333,10 @@ export function App() {
           setSaveStatus('已载入示例章节');
         }
       } catch {
+        if (cancelled) return;
+        for (const b of runtime.store.getBlocks()) {
+          runtime.store.deleteBlock(b.id, false, 'init-reset');
+        }
         seedDefaultChapter(runtime.store);
         setSaveStatus('本地内存模式');
       }
@@ -357,18 +367,18 @@ export function App() {
       });
       autoSaveRef.current = auto;
 
-      const unsubPresence = runtime.presence.subscribe(() => {
-        setRemotePresences(runtime.presence.getRemotePresences());
+      unsubPresence = presence.subscribe(() => {
+        setRemotePresences(presence.getRemotePresences());
       });
       const syncSession = new CadratSyncSession({
         store: runtime.store,
-        presence: runtime.presence,
+        presence,
         transport: new BroadcastChannelSyncTransport(getRoomId()),
         roomId: getRoomId(),
         peerId: runtime.peerId,
       });
       syncRef.current = syncSession;
-      syncSession.onStatusChange((st) => setSyncStatus(st));
+      unsubSyncStatus = syncSession.onStatusChange((st) => setSyncStatus(st));
       syncSession.start();
 
       const createCheckpoint = (label?: string): CheckpointRecord => {
@@ -450,7 +460,7 @@ export function App() {
       (window as unknown as Record<string, unknown>).__cadratWorkbench = {
         editor: runtime.editor,
         store: runtime.store,
-        presence: runtime.presence,
+        presence,
         syncSession,
         proposals: runtime.proposals,
         shadowBus: bus,
@@ -493,23 +503,24 @@ export function App() {
         getMountedBlockCount: () => viewRef.current?.getMountedBlockCount() ?? 0,
       };
 
-      return unsubPresence;
     };
 
-    let unsubPresence: (() => void) | undefined;
-    void init().then((fn) => {
-      unsubPresence = fn;
-    });
+    void init();
 
     return () => {
       cancelled = true;
       abortRef.current?.abort();
+      unsubSyncStatus?.();
+      unsubSyncStatus = undefined;
       unsubPresence?.();
+      unsubPresence = undefined;
       syncRef.current?.destroy();
       syncRef.current = null;
-      runtime.presence.destroy();
+      presence.destroy();
       autoSaveRef.current?.dispose();
+      autoSaveRef.current = null;
       busRef.current?.destroy();
+      busRef.current = null;
       delete (window as unknown as Record<string, unknown>).__cadratWorkbench;
     };
   }, [runtime]);
@@ -604,8 +615,8 @@ export function App() {
     <div className="wb-shell">
       <header className="wb-topbar">
         <div className="wb-brand">
-          <span>Cadrat 长文创作工作台</span>
-          <span className="wb-brand-tag">Stage 3 · v1.0</span>
+          <h1 className="wb-brand-title">Cadrat Playground · 长文创作工作台</h1>
+          <span className="wb-brand-tag">v1.1</span>
         </div>
         <div className="wb-top-actions">
           <span className="wb-status-line" data-testid="sync-status">
@@ -639,7 +650,7 @@ export function App() {
       <div className="wb-main">
         <aside className="wb-rail">
           <div className="wb-section">
-            <h3 className="wb-section-title">章节切换（共享设定图谱）</h3>
+            <h2 className="wb-section-title">章节切换（共享设定图谱）</h2>
             <div className="wb-chapter-tabs">
               <button
                 type="button"
@@ -667,7 +678,7 @@ export function App() {
           </div>
 
           <div className="wb-section">
-            <h3 className="wb-section-title">目录大纲 ({snap.blocks.length} 块)</h3>
+            <h2 className="wb-section-title">目录大纲 ({snap.blocks.length} 块)</h2>
             {outlineBlocks.map((h) => (
               <button
                 key={h.id}
@@ -681,7 +692,7 @@ export function App() {
           </div>
 
           <div className="wb-section">
-            <h3 className="wb-section-title">版本快照 / 时间旅行</h3>
+            <h2 className="wb-section-title">版本快照 / 时间旅行</h2>
             <button
               type="button"
               className="wb-btn"
@@ -732,8 +743,8 @@ export function App() {
           </div>
 
           <div className="wb-section">
-            <h3 className="wb-section-title">外部 .md 对账导入</h3>
-            <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+            <h2 className="wb-section-title">外部 .md 对账导入</h2>
+            <div className="wb-reconcile-actions">
               <button
                 type="button"
                 className="wb-btn"
@@ -762,6 +773,7 @@ export function App() {
             <textarea
               className="wb-textarea"
               data-testid="reconcile-md-input"
+              aria-label="外部 Markdown 对账内容"
               placeholder="在此粘贴或编辑外部 Markdown..."
               value={reconcileMd}
               onChange={(e) => setReconcileMd(e.target.value)}
@@ -785,7 +797,7 @@ export function App() {
 
           {showExport && exportData && (
             <div className="wb-section">
-              <h3 className="wb-section-title">双轨导出预览</h3>
+              <h2 className="wb-section-title">双轨导出预览</h2>
               <div className="wb-status-line">.md（Git 友好）</div>
               <pre className="wb-export-pre">{exportData.md}</pre>
               <div className="wb-status-line" style={{ marginTop: 8 }}>.cadrat/sidecar.json</div>
@@ -795,7 +807,7 @@ export function App() {
         </aside>
 
         <main className="wb-center">
-          <div className="wb-toolbar">
+          <div className="wb-toolbar" role="toolbar" aria-label="编辑格式工具栏">
             <button
               type="button"
               className="wb-btn compact"
@@ -960,6 +972,7 @@ export function App() {
             <input
               className="wb-search"
               type="text"
+              aria-label="搜索高亮"
               value={search}
               placeholder="搜索高亮（0 DOM 侵入）"
               onChange={(e) => {
@@ -990,18 +1003,21 @@ export function App() {
               </label>
               <input
                 type="text"
+                aria-label="Base URL"
                 placeholder="Base URL（如 https://api.openai.com/v1）"
                 value={byok.baseUrl}
                 onChange={(e) => setByok((p) => ({ ...p, baseUrl: e.target.value }))}
               />
               <input
                 type="text"
+                aria-label="Model"
                 placeholder="Model"
                 value={byok.model}
                 onChange={(e) => setByok((p) => ({ ...p, model: e.target.value }))}
               />
               <input
                 type="password"
+                aria-label="API Key"
                 placeholder="API Key"
                 value={byok.apiKey}
                 onChange={(e) => setByok((p) => ({ ...p, apiKey: e.target.value }))}
@@ -1044,7 +1060,7 @@ export function App() {
 
         <aside className="wb-rail right">
           <div className="wb-section">
-            <h3 className="wb-section-title">影子设定图谱 (Web Worker)</h3>
+            <h2 className="wb-section-title">影子设定图谱 (Web Worker)</h2>
             {Object.values(bible.characters).map((ch) => (
               <div key={ch.name} className="wb-card">
                 <div className="wb-card-title">{ch.name} · {ch.status}</div>
@@ -1065,7 +1081,7 @@ export function App() {
           </div>
 
           <div className="wb-section">
-            <h3 className="wb-section-title">状态变更提案 ({pendingDiffs.length})</h3>
+            <h2 className="wb-section-title">状态变更提案 ({pendingDiffs.length})</h2>
             {pendingDiffs.map((diff) => (
               <div key={diff.id} className="wb-card diff" data-diff-id={diff.id}>
                 <div className="wb-card-title">
@@ -1096,7 +1112,7 @@ export function App() {
           </div>
 
           <div className="wb-section">
-            <h3 className="wb-section-title">防吃书诊断 ({snap.diagnostics.length})</h3>
+            <h2 className="wb-section-title">防吃书诊断 ({snap.diagnostics.length})</h2>
             {snap.diagnostics.map((d) => (
               <div key={d.id} className={`wb-card ${d.severity}`}>
                 <div className="wb-card-title">{d.ruleId}</div>
@@ -1136,7 +1152,7 @@ export function App() {
           data-testid="slash-menu"
           style={{
             left: Math.max(12, Math.min(window.innerWidth - 220, slashCtx.rect?.left ?? 160)),
-            top: Math.max(60, (slashCtx.rect?.bottom ?? 120) + 6),
+            top: Math.max(72, (slashCtx.rect?.bottom ?? 120) + 6),
           }}
         >
           {SLASH_ITEMS.filter((it) => {
@@ -1161,7 +1177,7 @@ export function App() {
           data-testid="selection-bar"
           style={{
             left: Math.max(12, Math.min(window.innerWidth - 420, selCtx.rect?.left ?? 220)),
-            top: Math.max(56, (selCtx.rect?.top ?? 140) - 40),
+            top: Math.max(72, (selCtx.rect?.top ?? 140) - 40),
           }}
           onMouseDown={(e) => e.preventDefault()}
         >

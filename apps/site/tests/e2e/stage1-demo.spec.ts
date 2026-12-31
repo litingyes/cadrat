@@ -21,11 +21,7 @@ interface DemoHandle {
   refreshPanels: () => void;
 }
 
-declare global {
-  interface Window {
-    __cadratDemo?: DemoHandle;
-  }
-}
+type Stage1Win = { __cadratDemo?: DemoHandle };
 
 test('Stage 1 LiveDemo runs end-to-end across browser engines', async ({ page }) => {
   const pageErrors: string[] = [];
@@ -36,11 +32,11 @@ test('Stage 1 LiveDemo runs end-to-end across browser engines', async ({ page })
   });
 
   await page.goto('/demo');
-  await page.waitForFunction(() => Boolean(window.__cadratDemo), undefined, { timeout: 15_000 });
+  await page.waitForFunction(() => Boolean((window as unknown as Stage1Win).__cadratDemo), undefined, { timeout: 15_000 });
 
   // 1. Capabilities & Peer B initial sync
   const initial = await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage1Win).__cadratDemo!;
     return {
       customHighlight: d.capabilities.customHighlight,
       blockCount: d.editor.getBlocks().length,
@@ -54,7 +50,7 @@ test('Stage 1 LiveDemo runs end-to-end across browser engines', async ({ page })
 
   // 2. Inline formatting: bold & code render structural <strong> and <code>
   await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage1Win).__cadratDemo!;
     const b1 = d.editor.getBlocks()[1]!;
     d.view.setSelection(b1.id, 0, 4);
     d.view.toggleMarkOnSelection('bold');
@@ -66,7 +62,7 @@ test('Stage 1 LiveDemo runs end-to-end across browser engines', async ({ page })
 
   // 3. Split block, type Markdown shortcut "# " -> heading, then test grapheme Backspace on ZWJ emoji
   await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage1Win).__cadratDemo!;
     const last = d.editor.getBlocks()[d.editor.getBlocks().length - 1]!;
     d.view.focusBlock(last.id, last.text.length);
   });
@@ -76,7 +72,7 @@ test('Stage 1 LiveDemo runs end-to-end across browser engines', async ({ page })
   await page.keyboard.insertText('新章');
 
   const afterShortcut = await page.evaluate(() => {
-    const blocks = window.__cadratDemo!.editor.getBlocks();
+    const blocks = (window as unknown as Stage1Win).__cadratDemo!.editor.getBlocks();
     const last = blocks[blocks.length - 1]!;
     return { count: blocks.length, type: last.type, level: last.attrs.level, text: last.text };
   });
@@ -88,30 +84,30 @@ test('Stage 1 LiveDemo runs end-to-end across browser engines', async ({ page })
   // Grapheme cluster Backspace on 👨‍👩‍👧‍👦 (11 UTF-16 code units removed in ONE Backspace)
   await page.keyboard.insertText('👨‍👩‍👧‍👦');
   const beforeEmojiBs = await page.evaluate(() => {
-    const blocks = window.__cadratDemo!.editor.getBlocks();
+    const blocks = (window as unknown as Stage1Win).__cadratDemo!.editor.getBlocks();
     return blocks[blocks.length - 1]!.text;
   });
   expect(beforeEmojiBs).toBe('新章👨‍👩‍👧‍👦');
 
   await page.keyboard.press('Backspace');
   const afterEmojiBs = await page.evaluate(() => {
-    const blocks = window.__cadratDemo!.editor.getBlocks();
+    const blocks = (window as unknown as Stage1Win).__cadratDemo!.editor.getBlocks();
     return blocks[blocks.length - 1]!.text;
   });
   expect(afterEmojiBs).toBe('新章');
 
   // 4. Undo / Redo check
-  await page.evaluate(() => window.__cadratDemo!.editor.undo());
+  await page.evaluate(() => (window as unknown as Stage1Win).__cadratDemo!.editor.undo());
   const afterUndo = await page.evaluate(() => {
-    const blocks = window.__cadratDemo!.editor.getBlocks();
+    const blocks = (window as unknown as Stage1Win).__cadratDemo!.editor.getBlocks();
     return blocks[blocks.length - 1]!.text;
   });
   expect(afterUndo).toBe('新章👨‍👩‍👧‍👦');
-  await page.evaluate(() => window.__cadratDemo!.editor.redo());
+  await page.evaluate(() => (window as unknown as Stage1Win).__cadratDemo!.editor.redo());
 
   // 5. Block move preserves stable Block ID (moveBefore on Chromium/Firefox, insertBefore fallback on WebKit)
   const moveCheck = await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage1Win).__cadratDemo!;
     const blocksBefore = d.editor.getBlocks();
     const movedId = blocksBefore[2]!.id;
     d.editor.moveBlock(movedId, 1);
@@ -133,7 +129,7 @@ test('Stage 1 LiveDemo runs end-to-end across browser engines', async ({ page })
       count += records.length;
     });
     obs.observe(surface, { childList: true, subtree: true, characterData: true });
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage1Win).__cadratDemo!;
     d.editor.setSearchQuery('林渊');
     d.editor.setSearchQuery('青玉佩');
     d.editor.setSearchQuery('暗伤');
@@ -146,7 +142,7 @@ test('Stage 1 LiveDemo runs end-to-end across browser engines', async ({ page })
 
   // 7. Peer B converges byte-identically with Peer A after all operations
   const finalSync = await page.evaluate(() => {
-    const d = window.__cadratDemo!;
+    const d = (window as unknown as Stage1Win).__cadratDemo!;
     d.refreshPanels();
     return {
       peerA: d.editor.toAnchoredMarkdown(),

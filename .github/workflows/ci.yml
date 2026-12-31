@@ -23,7 +23,6 @@ jobs:
       - run: pnpm build:packages
       - run: pnpm verify:packages
       - run: pnpm deploy:site:dry-run
-      - run: pnpm deploy:workbench:dry-run
 
   e2e:
     runs-on: ubuntu-latest

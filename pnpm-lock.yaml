@@ -212,19 +212,40 @@ importers:
       '@cadrat/io-markdown':
         specifier: workspace:*
         version: link:../../packages/io-markdown
+      '@cadrat/react':
+        specifier: workspace:*
+        version: link:../../packages/react
       '@cadrat/state':
         specifier: workspace:*
         version: link:../../packages/state
+      '@cadrat/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      '@cadrat/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       '@cadrat/wc':
         specifier: workspace:*
         version: link:../../packages/wc
       loro-crdt:
         specifier: ^1.21.4
         version: 1.21.4
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
     devDependencies:
       '@playwright/test':
         specifier: 1.66.0
         version: 1.66.0
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.4)
       vite-plugin-wasm:
         specifier: ^3.6.0
         version: 3.6.0(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2))
@@ -256,64 +277,6 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2))
-
-  apps/workbench:
-    dependencies:
-      '@cadrat/ai':
-        specifier: workspace:*
-        version: link:../../packages/ai
-      '@cadrat/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@cadrat/crdt-loro':
-        specifier: workspace:*
-        version: link:../../packages/crdt-loro
-      '@cadrat/dom':
-        specifier: workspace:*
-        version: link:../../packages/dom
-      '@cadrat/io-markdown':
-        specifier: workspace:*
-        version: link:../../packages/io-markdown
-      '@cadrat/react':
-        specifier: workspace:*
-        version: link:../../packages/react
-      '@cadrat/state':
-        specifier: workspace:*
-        version: link:../../packages/state
-      '@cadrat/storage':
-        specifier: workspace:*
-        version: link:../../packages/storage
-      '@cadrat/sync':
-        specifier: workspace:*
-        version: link:../../packages/sync
-      loro-crdt:
-        specifier: ^1.21.4
-        version: 1.21.4
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-    devDependencies:
-      '@playwright/test':
-        specifier: 1.66.0
-        version: 1.66.0
-      '@types/react':
-        specifier: ^19.3.4
-        version: 19.3.4
-      '@types/react-dom':
-        specifier: ^19.3.0
-        version: 19.3.0(@types/react@19.3.4)
-      vite:
-        specifier: ^8.4.6
-        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)
-      vite-plugin-wasm:
-        specifier: ^3.6.0
-        version: 3.6.0(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2))
-      wrangler:
-        specifier: ^4.177.0
-        version: 4.177.0(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)))
 
   packages/ai:
     dependencies:

@@ -47,7 +47,7 @@ Environment: macOS arm64 · Node `v26.15.1` · pnpm `12.31.0` · Vite `8.4.6` ·
 - Metrics: `finalBlocks: 378`, `undoCount: 491`, `redoCount: 17`, `capturedLocalPackets: 8,884`, `deliveredPackets: 3,247`, `duplicatePackets: 541`, `delayedFlushed: 47`.
 - Runtime optimization: `78.69 s` (naive full-history `exportUpdate()`) → `6.26 s` (`subscribeLocalUpdates()`) → **`3.19 s`** (with `LoroCadratStore` incremental snapshot caching).
 
-### Virtualized 1,500-Block / 110,941-Char Workbench SLA (`sla-benchmark.spec.ts`)
+### Virtualized 1,500-Block / 110,941-Char Playground SLA (`sla-benchmark.spec.ts`)
 
 | Engine | Shadow Worker Latency (≤ 300 ms) | Mounted DOM Rows (≤ 80) | Highlight DOM Mutations | Input-to-Paint P50 / P95 / P99 (After Optimization) | Before Optimization (P50 / P95 / P99) |
 | :--- | :---: | :---: | :---: | :---: | :---: |

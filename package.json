@@ -14,19 +14,14 @@
     "deploy:site": "pnpm --filter @cadrat/site deploy",
     "deploy:site:dry-run": "pnpm --filter @cadrat/site deploy:dry-run",
     "test:site:e2e": "pnpm --filter @cadrat/site test:e2e",
-    "dev:workbench": "pnpm --filter @cadrat/workbench dev",
-    "build:workbench": "pnpm --filter @cadrat/workbench build",
-    "deploy:workbench": "pnpm --filter @cadrat/workbench deploy",
-    "deploy:workbench:dry-run": "pnpm --filter @cadrat/workbench deploy:dry-run",
-    "test:workbench:e2e": "pnpm --filter @cadrat/workbench test:e2e",
     "test:unit": "pnpm --filter @cadrat/core test && pnpm --filter @cadrat/crdt-loro test && pnpm --filter @cadrat/sync test && pnpm --filter @cadrat/ai test && pnpm --filter @cadrat/state test && pnpm --filter @cadrat/io-markdown test && pnpm --filter @cadrat/storage test && pnpm --filter @cadrat/spike test:unit",
     "test:chaos": "pnpm --filter @cadrat/crdt-loro test:chaos",
-    "test:e2e": "pnpm test:spike:e2e && pnpm test:site:e2e && pnpm test:workbench:e2e",
+    "test:e2e": "pnpm test:spike:e2e && pnpm test:site:e2e",
     "build:packages": "node scripts/build-packages.mjs",
     "verify:packages": "node scripts/verify-packages.mjs",
     "typecheck": "pnpm -r typecheck",
-    "verify": "pnpm check:purity && pnpm typecheck && pnpm test:unit && pnpm build:spike && pnpm build:site && pnpm build:workbench",
-    "verify:release": "pnpm verify && pnpm test:chaos && pnpm build:packages && pnpm verify:packages && pnpm deploy:site:dry-run && pnpm deploy:workbench:dry-run"
+    "verify": "pnpm check:purity && pnpm typecheck && pnpm test:unit && pnpm build:spike && pnpm build:site",
+    "verify:release": "pnpm verify && pnpm test:chaos && pnpm build:packages && pnpm verify:packages && pnpm deploy:site:dry-run"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

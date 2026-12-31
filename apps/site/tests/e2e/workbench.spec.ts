@@ -37,7 +37,7 @@ test('Stage 3 Fiction Workbench end-to-end across engines', async ({ page }) => 
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  await page.goto('/');
+  await page.goto('/playground');
   await page.waitForFunction(() => Boolean(window.__cadratWorkbench), undefined, { timeout: 15_000 });
   await page.evaluate(() => window.__cadratWorkbench!.resetDemo());
 
@@ -157,6 +157,26 @@ test('Stage 3 Fiction Workbench end-to-end across engines', async ({ page }) => 
   expect(windowStats.mountedDomBlocks).toBeGreaterThan(0);
   expect(windowStats.mountedDomBlocks).toBeLessThanOrEqual(80);
   expect(windowStats.mutations).toBe(0);
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});
+
+test('Unified site navigation links home, docs, and Playground cleanly', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  await page.goto('/');
+  await page.getByRole('link', { name: /Open Playground|Playground/i }).first().click();
+  await page.waitForURL(/\/playground$/);
+  await page.waitForFunction(() => Boolean(window.__cadratWorkbench), undefined, { timeout: 15_000 });
+
+  await page.goto('/guide/getting-started');
+  await expect(page.getByRole('heading', { name: 'Getting Started' })).toBeVisible();
 
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);

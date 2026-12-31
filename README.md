@@ -26,9 +26,8 @@ Progressive enhancements include `Element.prototype.moveBefore()` (with `insertB
 ```text
 cadrat/
 ├── apps/
-│   ├── site/       # Public VitePress v2 docs & interactive demo (Cloudflare Workers Static Assets)
-│   ├── spike/      # Stage 0 technical probe harness (local/CI only)
-│   └── workbench/  # Stage 3 long-form fiction reference workbench (React 19 + Web Worker + IndexedDB, Cloudflare Workers Static Assets)
+│   ├── site/       # Unified public VitePress v2 site: docs (/guide/*), React Playground (/playground), and WC demo (/demo/) (Cloudflare Workers Static Assets)
+│   └── spike/      # Stage 0 technical probe harness (local/CI only)
 └── packages/
     ├── core/        # Runtime-agnostic kernel: 14 built-in blocks, 11 marks, sanitizers, table utils, plugins & Anchored MD
     ├── crdt-loro/   # Loro CRDT adapter, Frontier time-travel & EphemeralStore presence
@@ -60,38 +59,35 @@ pnpm verify:packages
 # Full release gate (verify + chaos + build/verify packages + Cloudflare dry-runs)
 pnpm verify:release
 
-# Run 3-engine Playwright E2E & SLA benchmark tests (spike + site + workbench)
+# Run 3-engine Playwright E2E & SLA benchmark tests (spike + unified site/playground)
 pnpm test:e2e
 
 # Local dev servers
 pnpm dev:spike
 pnpm dev:site
-pnpm dev:workbench
 ```
 
-All 9 packages under `packages/` are versioned at `1.0.0` with `publishConfig` pointing at compiled `dist/` ESM + `.d.ts` artifacts while keeping workspace `exports` pointed at `./src` for zero-prebuild local dev and Cloudflare Workers Builds. See [CHANGELOG.md](./CHANGELOG.md) for release notes.
+All 10 packages under `packages/` are versioned at `1.0.0` with `publishConfig` pointing at compiled `dist/` ESM + `.d.ts` artifacts while keeping workspace `exports` pointed at `./src` for zero-prebuild local dev and Cloudflare Workers Builds. See [CHANGELOG.md](./CHANGELOG.md) for release notes.
 
 ## Deploy to Cloudflare Workers
 
-Both `apps/site` (`cadrat`) and `apps/workbench` (`cadrat-workbench`) deploy independently from this monorepo using **Cloudflare Workers Static Assets** (`apps/site/wrangler.jsonc` and `apps/workbench/wrangler.jsonc`). `apps/spike` is a local/CI probe harness and is not deployed.
+Cadrat keeps a **single** public static site deployment: `apps/site` (`cadrat`) serves the docs (`/`, `/guide/*`), the full React Playground (`/playground`), and the `<cadrat-editor>` Web Component demo (`/demo/`) via **Cloudflare Workers Static Assets** (`apps/site/wrangler.jsonc`). `apps/spike` is a local/CI probe harness and is not deployed.
 
-- **Cloudflare Workers Builds (GitHub auto-deploy)** — create two Workers connected to the same repository:
+If Cadrat later requires server-side features (such as a WebSocket sync relay / Durable Objects, hosted AI proxy, or auth), deploy them as a **separate dedicated server Worker** (e.g. `apps/server` / `cadrat-server`) rather than splitting the frontend sites or migrating the static site to an SSR framework.
+
+- **Cloudflare Workers Builds (GitHub auto-deploy)** — one Worker connected to this repository:
 
   | Worker | Root directory | Build command | Deploy command | Build watch paths (Include) |
   | --- | --- | --- | --- | --- |
   | `cadrat` | `apps/site` | `pnpm build` | `pnpm exec wrangler deploy` | `apps/site/*`, `packages/*`, `package.json`, `pnpm-lock.yaml` |
-  | `cadrat-workbench` | `apps/workbench` | `pnpm build` | `pnpm exec wrangler deploy` | `apps/workbench/*`, `packages/*`, `package.json`, `pnpm-lock.yaml` |
 
-  (Alternatively, keep Root directory as `/` and use `pnpm build:site` / `pnpm --filter @cadrat/site exec wrangler deploy` and `pnpm build:workbench` / `pnpm --filter @cadrat/workbench exec wrangler deploy`.)
+  (Alternatively, keep Root directory as `/` and use `pnpm build:site` / `pnpm --filter @cadrat/site exec wrangler deploy`.)
 
 - **Local CLI**:
 
 ```bash
 pnpm deploy:site:dry-run
 pnpm deploy:site
-
-pnpm deploy:workbench:dry-run
-pnpm deploy:workbench
 ```
 
 ## License

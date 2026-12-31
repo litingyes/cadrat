@@ -1,0 +1,233 @@
+/* Site-wide accessibility, contrast, collision, and dark-mode fixes */
+
+/* 1. Home primary CTA WCAG AA contrast (4.48:1 -> 7.64:1) */
+:root {
+  --vp-button-brand-bg: var(--vp-c-brand-1);
+  --vp-button-brand-hover-bg: var(--vp-c-brand-2);
+  --vp-button-brand-active-bg: var(--vp-c-brand-1);
+}
+
+/* 2. Home hero H1 computed font-size & weight match .name/.text */
+.VPHero .heading {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+@media (min-width: 40rem) {
+  .VPHero .heading {
+    font-size: 3rem;
+    line-height: 1.1666667;
+  }
+}
+
+@media (min-width: 60rem) {
+  .VPHero .heading {
+    font-size: 3.5rem;
+    line-height: 1.1428571;
+  }
+}
+
+/* 3. Appearance switch >= 24px minimum target size */
+.VPNavAppearance .VPSwitch {
+  width: 2.75rem;
+  height: 1.5rem;
+  border-radius: 0.75rem;
+}
+
+.VPNavAppearance .VPSwitch .check {
+  top: 2px;
+  inset-inline-start: 2px;
+}
+
+.dark .VPNavAppearance .VPSwitchAppearance .check {
+  transform: translateX(calc(1.25rem * var(--vp-direction-multiplier)));
+}
+
+/* 4. Prevent docs code block span.lang from colliding with <pre> */
+.vp-doc div[class*='language-'] {
+  padding-top: 26px;
+}
+
+.vp-doc div[class*='language-'] > span.lang {
+  top: 5px;
+  inset-inline-end: 12px;
+  line-height: 18px;
+}
+
+.vp-doc div[class*='language-'] > button.copy {
+  top: 4px;
+  inset-inline-end: 8px;
+}
+
+.vp-doc div[class*='language-'] > pre {
+  padding: 10px 0 20px;
+}
+
+/* 4b. Restore accessible focus outline overridden by VitePress base.css */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 1px;
+}
+
+/* 5. Dark mode surfaces for @cadrat/dom blocks & isolated proposal cards */
+.dark .cadrat-surface {
+  --cadrat-text: #ecebe6;
+  --cadrat-muted: #a8a69e;
+  --cadrat-accent: #7aa2f7;
+  --cadrat-border: #3a3a44;
+  --cadrat-code-bg: #25252d;
+  --cadrat-entity-bg: #272d4c;
+  --cadrat-entity-fg: #c7d2fe;
+  --cadrat-highlight-bg: #6b5311;
+}
+
+.dark .cadrat-block-row[data-type="callout"] {
+  background: #102a3c;
+  border-left-color: #38bdf8;
+}
+
+.dark .cadrat-block-row[data-type="callout"][data-tone="note"] {
+  background: #22242b;
+  border-left-color: #94a3b8;
+}
+
+.dark .cadrat-block-row[data-type="callout"][data-tone="tip"] {
+  background: #0f2f26;
+  border-left-color: #34d399;
+}
+
+.dark .cadrat-block-row[data-type="callout"][data-tone="warning"] {
+  background: #35270f;
+  border-left-color: #fbbf24;
+}
+
+.dark .cadrat-block-row[data-type="callout"][data-tone="danger"] {
+  background: #38181b;
+  border-left-color: #f87171;
+}
+
+.dark .cadrat-block-row[data-type="scene-beat"] {
+  background: #2a1e3c;
+  border-color: #a855f7;
+}
+
+.dark .cadrat-beat-badge {
+  color: #e9d5ff;
+  background: #3b2857;
+}
+
+.dark .cadrat-block-row[data-type="details"] {
+  background: #222228;
+  border-color: #3a3a44;
+}
+
+.dark .cadrat-block-row[data-type="math"] .cadrat-editable {
+  background: #1e2230;
+  border-color: #3a3a44;
+}
+
+.dark .cadrat-code-header {
+  background: #2b2d38;
+  color: #cbd5e1;
+}
+
+.dark .cadrat-code-lang-input:hover,
+.dark .cadrat-code-lang-input:focus,
+.dark .cadrat-code-lang-input:focus-visible {
+  border-color: #64748b;
+  background: #1e1e22;
+}
+
+.dark .cadrat-math-header {
+  background: #242942;
+  border-color: #3a3a44;
+  color: #c7d2fe;
+}
+
+.dark .cadrat-table th {
+  background: #282a34;
+}
+
+.dark .cadrat-table-btn {
+  background: #25252d;
+  border-color: #3a3a44;
+  color: #cbd5e1;
+}
+
+.dark .cadrat-table-btn:hover {
+  color: #f8fafc;
+  border-color: #64748b;
+  background: #2f313e;
+}
+
+.dark .cadrat-table-cell-editor:focus {
+  background: #1f2a4d;
+}
+
+.dark .cadrat-embed-bookmark,
+.dark .cadrat-media-placeholder {
+  background: #222228;
+  border-color: #3a3a44;
+  color: #ecebe6;
+}
+
+.dark .cadrat-embed-bookmark:hover {
+  background: #1f2a4d;
+  border-color: #7aa2f7;
+}
+
+.dark .cadrat-proposal-card {
+  border-color: #3b5399;
+  background: #1b243f;
+  color: #ecebe6;
+}
+
+.dark .cadrat-proposal-card.is-conflict {
+  border-color: #7f2f34;
+  background: #3b191b;
+}
+
+.dark .cadrat-proposal-meta {
+  color: #cbd5e1;
+}
+
+.dark .cadrat-proposal-preview {
+  background: #161820;
+  border-color: #3a3a44;
+  color: #ecebe6;
+}
+
+.dark .cadrat-proposal-btn {
+  background: #25252d;
+  border-color: #475569;
+  color: #ecebe6;
+}
+
+.dark .cadrat-proposal-btn.accept {
+  background: #3a5ccc;
+  border-color: #3a5ccc;
+  color: #ffffff;
+}
+
+.dark .cadrat-proposal-btn.reject {
+  color: #fca5a5;
+  border-color: #7f2f34;
+  background: #3b191b;
+}
+
+.dark .cadrat-proposal-btn:disabled {
+  background: #2a2a32;
+  border-color: #3a3a44;
+  color: #a8a69e;
+}
+
+.dark .cadrat-task-checkbox {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='14' height='14' rx='3' fill='%231e1e22' stroke='%2394a3b8' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+
+.dark .cadrat-task-checkbox:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3.5' fill='%234c6ee0'/%3E%3Cpath d='M4.2 8.2L6.9 10.9L11.8 5.2' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
